@@ -11,3 +11,8 @@ export function getSlipDetail(slipNumber) {
 export function createSlip(payload) {
   return apiRequest("/slips", { method: "POST", body: payload })
 }
+
+// Validasi SPO untuk slip berstatus Confirm; mengembalikan detail slip terbaru (Open + barcode)
+export function confirmSlipSpo(slipNumber, spoNumber) {
+  return apiRequest(`/slips/${encodeURIComponent(slipNumber)}/spo`, { method: "POST", body: { spo_number: spoNumber } })
+}

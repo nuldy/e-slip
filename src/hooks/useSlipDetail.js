@@ -80,6 +80,12 @@ export function useSlipDetail(slipNumber) {
     }
   }, [live, slipNumber])
 
+  // Mengganti data slip dengan hasil aksi di halaman (mis. validasi SPO) tanpa memuat ulang
+  function replaceSlip(data) {
+    lastStatusRef.current = data.status
+    setResult((prev) => ({ ...prev, slip: data }))
+  }
+
   return {
     slip,
     error: loading ? null : result.error,
@@ -87,6 +93,7 @@ export function useSlipDetail(slipNumber) {
     live,
     refreshFailed,
     reload: () => setReloadCount((n) => n + 1),
+    replaceSlip,
     paymentConfirmed: paidSlipNumber === slipNumber,
     dismissPaymentConfirmed: () => setPaidSlipNumber(null),
   }

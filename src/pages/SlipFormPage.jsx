@@ -20,11 +20,8 @@ import {
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
 import { ItemPicker } from "@/components/slip/ItemPicker"
-import { SpoItemChecks } from "@/components/slip/SpoItemChecks"
-import { SpoLookup } from "@/components/slip/SpoLookup"
 import { createSlip } from "@/services/slipService"
 import { formatRupiah } from "@/utils/formatters"
-import { checkSpoItems, countSpoMismatches } from "@/utils/spo"
 import { Trash2 } from "lucide-react"
 
 // Perkiraan subtotal untuk tampilan; nilai final dihitung ulang oleh backend
@@ -38,13 +35,11 @@ function isValidQuantity(quantity) {
   return Number.isInteger(number) && number > 0
 }
 
-function getMissingRequirements({ customerName, items, hasSpo, spo, spoChecks }) {
+function getMissingRequirements({ customerName, items }) {
   const missing = []
   if (!customerName.trim()) missing.push("nama customer")
   if (items.length === 0) missing.push("minimal 1 item")
   if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty item berupa bilangan bulat minimal 1")
-  if (hasSpo && !spo) missing.push("nomor SPO yang sudah dicari")
-  if (countSpoMismatches(spoChecks) > 0) missing.push("item yang sesuai dengan SPO")
   return missing
 }
 
@@ -55,16 +50,13 @@ export function SlipFormPage() {
   const [phoneNumber, setPhoneNumber] = useState("")
   const [address, setAddress] = useState("")
   const [hasSpo, setHasSpo] = useState(false)
-  const [spoNumber, setSpoNumber] = useState("")
-  const [spo, setSpo] = useState(null)
   const [items, setItems] = useState([])
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
   const totalEstimated = items.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const selectedQuantities = Object.fromEntries(items.map((item) => [item.sku, Number(item.quantity) || 0]))
-  const spoChecks = hasSpo && spo ? checkSpoItems(spo.items, items) : []
-  const missingRequirements = getMissingRequirements({ customerName, items, hasSpo, spo, spoChecks })
+  const missingRequirements = getMissingRequirements({ customerName, items })
 
   function addItem(catalogItem) {
     setItems((prev) => {
@@ -97,7 +89,6 @@ export function SlipFormPage() {
         customer_phone: phoneNumber.trim(),
         shipping_address: address.trim(),
         is_spo: hasSpo,
-        spo_number: hasSpo ? spo.spo_number : "",
         items: items.map((item) => ({
           sku: item.sku,
           item_name: item.item_name,
@@ -177,27 +168,23 @@ export function SlipFormPage() {
               />
             </div>
 
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <div className="flex h-9 items-center gap-2.5">
-                  <Checkbox
-                    id="hasSpo"
-                    checked={hasSpo}
-                    onCheckedChange={(checked) => setHasSpo(checked === true)}
-                  />
-                  <Label htmlFor="hasSpo" className="font-semibold cursor-pointer">
-                    Ada SPO
-                  </Label>
-                </div>
-
-                {hasSpo && (
-                  <div className="sm:w-96">
-                    <SpoLookup spoNumber={spoNumber} onSpoNumberChange={setSpoNumber} onSpoChange={setSpo} />
-                  </div>
-                )}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex h-9 items-center gap-2.5">
+                <Checkbox
+                  id="hasSpo"
+                  checked={hasSpo}
+                  onCheckedChange={(checked) => setHasSpo(checked === true)}
+                />
+                <Label htmlFor="hasSpo" className="font-semibold cursor-pointer">
+                  Ada SPO
+                </Label>
               </div>
 
-              {hasSpo && spo && <SpoItemChecks spo={spo} checks={spoChecks} />}
+              {hasSpo && (
+                <p className="text-sm text-muted-foreground">
+                  Nomor SPO diisi dan divalidasi di halaman detail setelah E-Slip disimpan. Barcode terbit setelah SPO divalidasi.
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
