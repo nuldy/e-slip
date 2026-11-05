@@ -28,6 +28,7 @@ import { ErrorState } from "@/components/common/ErrorState"
 import { PaymentSuccessDialog } from "@/components/slip/PaymentSuccessDialog"
 import { SlipBarcode } from "@/components/slip/SlipBarcode"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
+import { SpoValidationCard } from "@/components/slip/SpoValidationCard"
 import { useSlipDetail } from "@/hooks/useSlipDetail"
 import { cn } from "@/lib/utils"
 import { formatDateTime, formatRupiah } from "@/utils/formatters"
@@ -40,6 +41,8 @@ const ERROR_MESSAGES = {
 
 function getStatusTimeText(slip) {
   switch (slip.status) {
+    case "Confirm":
+      return "Menunggu validasi SPO"
     case "Locked":
       return `Sedang diproses kasir sejak ${formatDateTime(slip.locked_at)}`
     case "Paid":
@@ -80,6 +83,7 @@ export function SlipDetailPage() {
     live,
     refreshFailed,
     reload,
+    replaceSlip,
     paymentConfirmed,
     dismissPaymentConfirmed,
   } = useSlipDetail(slipNumber)
@@ -129,6 +133,8 @@ export function SlipDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          {slip.status === "Confirm" && <SpoValidationCard slip={slip} onConfirmed={replaceSlip} />}
 
           <Card className="shadow-xs">
             <CardContent className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
