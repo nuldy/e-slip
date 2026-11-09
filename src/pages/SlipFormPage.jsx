@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -20,6 +21,8 @@ import {
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
 import { ItemPicker } from "@/components/slip/ItemPicker"
+import { DeliveryItemSelect } from "@/components/slip/DeliveryItemSelect"
+import { useDeliveryItems } from "@/hooks/useDeliveryItems"
 import { createSlip } from "@/services/slipService"
 import { formatRupiah } from "@/utils/formatters"
 import { Trash2 } from "lucide-react"
@@ -35,9 +38,18 @@ function isValidQuantity(quantity) {
   return Number.isInteger(number) && number > 0
 }
 
-function getMissingRequirements({ customerName, items }) {
+// Cara customer menerima barang; hanya satu yang bisa dicentang
+const FULFILLMENT_OPTIONS = [
+  { value: "delivery", label: "Delivery" },
+  { value: "pickup", label: "Pickup" },
+]
+
+function getMissingRequirements({ customerName, fulfillment, address, deliveryItemRequired, deliveryItem, items }) {
   const missing = []
   if (!customerName.trim()) missing.push("nama customer")
+  if (!fulfillment) missing.push("pilihan Delivery atau Pickup")
+  if (fulfillment === "delivery" && !address.trim()) missing.push("alamat kirim")
+  if (deliveryItemRequired && !deliveryItem) missing.push("ongkos kirim")
   if (items.length === 0) missing.push("minimal 1 item")
   if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty item berupa bilangan bulat minimal 1")
   return missing
@@ -48,15 +60,32 @@ export function SlipFormPage() {
 
   const [customerName, setCustomerName] = useState("")
   const [phoneNumber, setPhoneNumber] = useState("")
+  const [fulfillment, setFulfillment] = useState(null)
   const [address, setAddress] = useState("")
+  const [deliveryItemSku, setDeliveryItemSku] = useState("")
   const [hasSpo, setHasSpo] = useState(false)
   const [items, setItems] = useState([])
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
-  const totalEstimated = items.reduce((sum, item) => sum + estimateSubtotal(item), 0)
+  const isDelivery = fulfillment === "delivery"
+  const deliveryOptions = useDeliveryItems(isDelivery)
+  const deliveryItem = isDelivery ? deliveryOptions.items.find((item) => item.sku === deliveryItemSku) ?? null : null
+  const hasNoDeliveryItems = !deliveryOptions.loading && !deliveryOptions.error && deliveryOptions.items.length === 0
+  const deliveryItemRequired = isDelivery && !hasNoDeliveryItems
+  const deliveryLine = deliveryItem ? { ...deliveryItem, quantity: 1 } : null
+  const slipItems = deliveryLine ? [...items, deliveryLine] : items
+
+  const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const selectedQuantities = Object.fromEntries(items.map((item) => [item.sku, Number(item.quantity) || 0]))
-  const missingRequirements = getMissingRequirements({ customerName, items })
+  const missingRequirements = getMissingRequirements({
+    customerName,
+    fulfillment,
+    address,
+    deliveryItemRequired,
+    deliveryItem,
+    items,
+  })
 
   function addItem(catalogItem) {
     setItems((prev) => {
@@ -87,9 +116,9 @@ export function SlipFormPage() {
       const created = await createSlip({
         customer_name: customerName.trim(),
         customer_phone: phoneNumber.trim(),
-        shipping_address: address.trim(),
+        shipping_address: isDelivery ? address.trim() : "",
         is_spo: hasSpo,
-        items: items.map((item) => ({
+        items: slipItems.map((item) => ({
           sku: item.sku,
           item_name: item.item_name,
           quantity: Number(item.quantity),
@@ -158,15 +187,52 @@ export function SlipFormPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="address">Alamat kirim</Label>
-              <Input
-                id="address"
-                type="text"
-                placeholder="Alamat lengkap"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-              />
+              <Label className="font-semibold">Pengiriman</Label>
+              <div role="group" aria-label="Pengiriman" className="flex flex-wrap gap-x-6">
+                {FULFILLMENT_OPTIONS.map((option) => (
+                  <div key={option.value} className="flex h-9 items-center gap-2.5">
+                    <Checkbox
+                      id={option.value}
+                      checked={fulfillment === option.value}
+                      onCheckedChange={(checked) => setFulfillment(checked === true ? option.value : null)}
+                    />
+                    <Label htmlFor={option.value} className="font-semibold cursor-pointer">
+                      {option.label}
+                    </Label>
+                  </div>
+                ))}
+              </div>
             </div>
+
+            {isDelivery && (
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="address">Alamat kirim</Label>
+                  <Input
+                    id="address"
+                    type="text"
+                    placeholder="Alamat lengkap"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="deliveryItem">Ongkos kirim</Label>
+                  <DeliveryItemSelect
+                    id="deliveryItem"
+                    items={deliveryOptions.items}
+                    loading={deliveryOptions.loading}
+                    error={deliveryOptions.error}
+                    onRetry={deliveryOptions.reload}
+                    value={deliveryItem?.sku ?? ""}
+                    onChange={setDeliveryItemSku}
+                    required={deliveryItemRequired}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-col gap-1.5">
               <div className="flex h-9 items-center gap-2.5">
@@ -253,6 +319,41 @@ export function SlipFormPage() {
                           </td>
                         </tr>
                       ))
+                    )}
+                    {deliveryLine && (
+                      <tr className="border-t align-middle">
+                        <td className="px-3 py-2">
+                          <p className="font-medium text-foreground">{deliveryLine.item_name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-mono text-xs text-muted-foreground">{deliveryLine.sku}</p>
+                            <Badge variant="secondary" className="font-normal">
+                              Ongkos kirim
+                            </Badge>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <p className="font-medium">{formatRupiah(deliveryLine.effective_price)}</p>
+                          {deliveryLine.discount_price !== null && (
+                            <p className="text-xs text-muted-foreground line-through">
+                              {formatRupiah(deliveryLine.original_price)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          {/* Qty ongkos kirim tidak bisa diubah; ganti lewat pilihan Ongkos kirim */}
+                          <Input
+                            aria-label={`Qty ${deliveryLine.item_name}`}
+                            type="number"
+                            value={deliveryLine.quantity}
+                            disabled
+                            className="h-9"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold">
+                          {formatRupiah(estimateSubtotal(deliveryLine))}
+                        </td>
+                        <td className="px-3 py-2" />
+                      </tr>
                     )}
                   </tbody>
                 </table>

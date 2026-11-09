@@ -3,3 +3,8 @@ import { apiRequest } from "@/services/apiClient"
 export function getCatalogItems({ search } = {}) {
   return apiRequest("/items", { query: { search } })
 }
+
+// Item delivery (department 73) untuk dropdown ongkos kirim
+export function getDeliveryItems() {
+  return apiRequest("/items/delivery")
+}
