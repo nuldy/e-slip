@@ -22,9 +22,18 @@ import {
 } from "@/components/ui/breadcrumb"
 import { ItemPicker } from "@/components/slip/ItemPicker"
 import { DeliveryItemSelect } from "@/components/slip/DeliveryItemSelect"
+import { IndentSupplierFields } from "@/components/slip/IndentSupplierFields"
 import { useDeliveryItems } from "@/hooks/useDeliveryItems"
 import { createSlip } from "@/services/slipService"
-import { formatRupiah } from "@/utils/formatters"
+import { formatRupiah, toDateInputValue } from "@/utils/formatters"
+import {
+  createIndentRow,
+  getIndentEntries,
+  getIndentMissingRequirements,
+  getIndentPayload,
+  keepAutoIndentItem,
+  removeIndentItem,
+} from "@/utils/indent"
 import { Trash2 } from "lucide-react"
 
 // Perkiraan subtotal untuk tampilan; nilai final dihitung ulang oleh backend
@@ -44,7 +53,7 @@ const FULFILLMENT_OPTIONS = [
   { value: "pickup", label: "Pickup" },
 ]
 
-function getMissingRequirements({ customerName, fulfillment, address, deliveryItemRequired, deliveryItem, items }) {
+function getMissingRequirements({ customerName, fulfillment, address, deliveryItemRequired, deliveryItem, items, indentEntries, today }) {
   const missing = []
   if (!customerName.trim()) missing.push("nama customer")
   if (!fulfillment) missing.push("pilihan Delivery atau Pickup")
@@ -52,6 +61,7 @@ function getMissingRequirements({ customerName, fulfillment, address, deliveryIt
   if (deliveryItemRequired && !deliveryItem) missing.push("ongkos kirim")
   if (items.length === 0) missing.push("minimal 1 item")
   if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty item berupa bilangan bulat minimal 1")
+  missing.push(...getIndentMissingRequirements(indentEntries, today))
   return missing
 }
 
@@ -64,6 +74,8 @@ export function SlipFormPage() {
   const [address, setAddress] = useState("")
   const [deliveryItemSku, setDeliveryItemSku] = useState("")
   const [hasSpo, setHasSpo] = useState(false)
+  const [isIndent, setIsIndent] = useState(false)
+  const [indentRows, setIndentRows] = useState(() => [createIndentRow()])
   const [items, setItems] = useState([])
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -76,6 +88,10 @@ export function SlipFormPage() {
   const deliveryLine = deliveryItem ? { ...deliveryItem, quantity: 1 } : null
   const slipItems = deliveryLine ? [...items, deliveryLine] : items
 
+  const today = toDateInputValue(new Date())
+  const indentEntries = isIndent ? getIndentEntries(indentRows, items) : []
+  const indentSkus = new Set(indentEntries.map((entry) => entry.sku).filter(Boolean))
+
   const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const selectedQuantities = Object.fromEntries(items.map((item) => [item.sku, Number(item.quantity) || 0]))
   const missingRequirements = getMissingRequirements({
@@ -85,9 +101,14 @@ export function SlipFormPage() {
     deliveryItemRequired,
     deliveryItem,
     items,
+    indentEntries,
+    today,
   })
 
   function addItem(catalogItem) {
+    if (isIndent && !items.some((item) => item.sku === catalogItem.sku)) {
+      setIndentRows((prev) => keepAutoIndentItem(prev, items))
+    }
     setItems((prev) => {
       const existing = prev.find((item) => item.sku === catalogItem.sku)
       if (existing) {
@@ -104,7 +125,21 @@ export function SlipFormPage() {
   }
 
   function removeItem(sku) {
+    const remainingItemCount = items.filter((item) => item.sku !== sku).length
+    setIndentRows((prev) => removeIndentItem(prev, sku, remainingItemCount))
     setItems((prev) => prev.filter((item) => item.sku !== sku))
+  }
+
+  function updateIndentRow(index, field, value) {
+    setIndentRows((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
+  }
+
+  function addIndentRow() {
+    setIndentRows((prev) => [...prev, createIndentRow(prev[prev.length - 1])])
+  }
+
+  function removeIndentRow(index) {
+    setIndentRows((prev) => prev.filter((_, i) => i !== index))
   }
 
   async function handleSubmit(e) {
@@ -124,6 +159,7 @@ export function SlipFormPage() {
           quantity: Number(item.quantity),
           original_price: item.original_price,
           discount_price: item.discount_price,
+          ...getIndentPayload(indentEntries, item.sku),
         })),
       })
       navigate(`/slips/${created.slip_number}`, { replace: true })
@@ -253,6 +289,28 @@ export function SlipFormPage() {
               )}
             </div>
 
+            <div className="flex h-9 items-center gap-2.5">
+              <Checkbox
+                id="isIndent"
+                checked={isIndent}
+                onCheckedChange={(checked) => setIsIndent(checked === true)}
+              />
+              <Label htmlFor="isIndent" className="font-semibold cursor-pointer">
+                Indent Supplier
+              </Label>
+            </div>
+
+            {isIndent && (
+              <IndentSupplierFields
+                items={items}
+                entries={indentEntries}
+                today={today}
+                onChange={updateIndentRow}
+                onAdd={addIndentRow}
+                onRemove={removeIndentRow}
+              />
+            )}
+
             <div className="flex flex-col gap-2">
               <Label className="font-semibold">Item</Label>
               <ItemPicker onSelect={addItem} selectedQuantities={selectedQuantities} />
@@ -280,7 +338,14 @@ export function SlipFormPage() {
                         <tr key={item.sku} className="border-t align-middle">
                           <td className="px-3 py-2">
                             <p className="font-medium text-foreground">{item.item_name}</p>
-                            <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
+                            <div className="flex items-center gap-2">
+                              <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
+                              {indentSkus.has(item.sku) && (
+                                <Badge variant="secondary" className="font-normal">
+                                  Indent
+                                </Badge>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3 py-2 text-right">
                             <p className="font-medium">{formatRupiah(item.effective_price)}</p>

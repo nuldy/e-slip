@@ -6,6 +6,7 @@ import {
   CardContent,
 } from "@/components/ui/card"
 import { buttonVariants } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import {
   Table,
   TableHeader,
@@ -31,7 +32,7 @@ import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { SpoValidationCard } from "@/components/slip/SpoValidationCard"
 import { useSlipDetail } from "@/hooks/useSlipDetail"
 import { cn } from "@/lib/utils"
-import { formatDateTime, formatRupiah } from "@/utils/formatters"
+import { formatDate, formatDateTime, formatRupiah } from "@/utils/formatters"
 import { getInactiveBarcodeMessage, isBarcodeActive } from "@/utils/slip"
 
 const ERROR_MESSAGES = {
@@ -87,6 +88,8 @@ export function SlipDetailPage() {
     paymentConfirmed,
     dismissPaymentConfirmed,
   } = useSlipDetail(slipNumber)
+
+  const indentItems = slip?.items.filter((item) => item.is_indent) ?? []
 
   return (
     <div className="w-full space-y-6">
@@ -169,6 +172,9 @@ export function SlipDetailPage() {
               <InfoField label="No HP">{slip.customer_phone}</InfoField>
               <InfoField label="Alamat kirim">{slip.shipping_address}</InfoField>
               <InfoField label="SPO">{slip.is_spo ? `Ya · ${slip.spo_number}` : "Tidak"}</InfoField>
+              <InfoField label="Indent Supplier">
+                {indentItems.length > 0 ? `Ya · ${indentItems.length} item` : "Tidak"}
+              </InfoField>
               <InfoField label="Dibuat oleh">{slip.created_by}</InfoField>
               <InfoField label="Dibuat pada">{formatDateTime(slip.created_at)}</InfoField>
             </CardContent>
@@ -190,7 +196,16 @@ export function SlipDetailPage() {
                 {slip.items.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell className="px-6 font-mono text-sm">{item.sku}</TableCell>
-                    <TableCell className="px-6">{item.item_name}</TableCell>
+                    <TableCell className="px-6">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.item_name}
+                        {item.is_indent && (
+                          <Badge variant="secondary" className="font-normal">
+                            Indent
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell className="px-6 text-right">{item.quantity}</TableCell>
                     <TableCell className="px-6 text-right">{formatRupiah(item.original_price)}</TableCell>
                     <TableCell className="px-6 text-right">
@@ -210,6 +225,41 @@ export function SlipDetailPage() {
               </TableFooter>
             </Table>
           </div>
+
+          {indentItems.length > 0 && (
+            <Card className="shadow-xs">
+              <CardHeader>
+                <CardTitle className="text-base font-bold">Indent Supplier</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-hidden rounded-lg border">
+                  <Table className="w-full">
+                    <TableHeader className="bg-muted/70 border-b">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="px-4">Item</TableHead>
+                        <TableHead className="px-4">PIC Supplier</TableHead>
+                        <TableHead className="px-4">Kontak Supplier</TableHead>
+                        <TableHead className="px-4">Tanggal Datang</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {indentItems.map((item) => (
+                        <TableRow key={item.id}>
+                          <TableCell className="px-4">
+                            <p className="font-medium text-foreground">{item.item_name}</p>
+                            <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
+                          </TableCell>
+                          <TableCell className="px-4">{item.indent_supplier_pic}</TableCell>
+                          <TableCell className="px-4">{item.indent_supplier_contact || "-"}</TableCell>
+                          <TableCell className="px-4">{formatDate(item.indent_arrival_date)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <Card className="shadow-xs">
             <CardHeader>
