@@ -16,7 +16,7 @@ import { ErrorState } from "@/components/common/ErrorState"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { useAuth } from "@/hooks/useAuth"
 import { getSlips } from "@/services/slipService"
-import { formatDate, formatDateTime, formatRupiah } from "@/utils/formatters"
+import { formatDateTime, formatRupiah } from "@/utils/formatters"
 import { SLIP_STATUSES } from "@/utils/slip"
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, Search } from "lucide-react"
 
@@ -149,7 +149,6 @@ export function SlipListPage() {
                 <TableHead className={headClass}>Customer</TableHead>
                 <TableHead className={`${headClass} text-right`}>Total Estimasi</TableHead>
                 <TableHead className={`${headClass} text-center`}>Status</TableHead>
-                <TableHead className={headClass}>Indent</TableHead>
                 <TableHead className={headClass}>Dibuat</TableHead>
               </TableRow>
             </TableHeader>
@@ -157,7 +156,7 @@ export function SlipListPage() {
             <TableBody>
               {slips.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <ReceiptText className="size-8 text-muted-foreground/40" />
                       {hasFilters ? (
@@ -197,13 +196,6 @@ export function SlipListPage() {
                     </TableCell>
                     <TableCell className="py-4 px-6 text-center">
                       <SlipStatusBadge status={slip.status} />
-                    </TableCell>
-                    <TableCell className="py-4 px-6 text-sm">
-                      {slip.is_indent ? (
-                        <span className="text-foreground">Datang {formatDate(slip.indent_arrival_date)}</span>
-                      ) : (
-                        <span className="text-muted-foreground">-</span>
-                      )}
                     </TableCell>
                     <TableCell className="py-4 px-6 text-sm text-muted-foreground">
                       {formatDateTime(slip.created_at)}

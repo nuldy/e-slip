@@ -16,7 +16,7 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
         const singleItem = items.length === 1 ? items[0] : null
 
         return (
-          <div key={entry.key} className="flex flex-col gap-4 rounded-lg border p-4">
+          <div key={entry.key} className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
             <div className="flex flex-col gap-2">
               <div className="flex min-h-6 items-center justify-between gap-2">
                 <Label htmlFor={items.length > 1 ? fieldId("item") : undefined}>Item indent</Label>
@@ -79,7 +79,9 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor={fieldId("contact")}>Kontak Supplier</Label>
+                <Label htmlFor={fieldId("contact")}>
+                  Kontak Supplier <span className="font-normal text-muted-foreground">(opsional)</span>
+                </Label>
                 <Input
                   id={fieldId("contact")}
                   type="tel"
