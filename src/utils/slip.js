@@ -39,3 +39,8 @@ const DELIVERY_SKU_PREFIX = "73"
 export function isDeliveryItem(item) {
   return String(item.sku).startsWith(DELIVERY_SKU_PREFIX)
 }
+
+// Baris premi asuransi AUM menunjuk ke baris barang yang diasuransikan
+export function isInsuranceItem(item) {
+  return Boolean(item.insured_item_id)
+}
