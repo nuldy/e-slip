@@ -22,12 +22,14 @@ import {
 } from "@/components/ui/breadcrumb"
 import { ItemPicker } from "@/components/slip/ItemPicker"
 import { DeliveryItemSelect } from "@/components/slip/DeliveryItemSelect"
+import { E1PromoToggle } from "@/components/slip/E1PromoToggle"
 import { IndentSupplierFields } from "@/components/slip/IndentSupplierFields"
 import { InsuranceItemRow } from "@/components/slip/InsuranceItemRow"
 import { useDeliveryItems } from "@/hooks/useDeliveryItems"
 import { useInsuranceTiers } from "@/hooks/useInsuranceTiers"
 import { cn } from "@/lib/utils"
 import { createSlip } from "@/services/slipService"
+import { getE1Payload, withE1Price } from "@/utils/e1Promo"
 import { formatRupiah, toDateInputValue } from "@/utils/formatters"
 import {
   createIndentRow,
@@ -136,10 +138,11 @@ export function SlipFormPage() {
   const deliveryItemRequired = isDelivery && !hasNoDeliveryItems
   const deliveryLine = deliveryItem ? { ...deliveryItem, quantity: 1 } : null
   const slipItems = deliveryLine ? [...items, deliveryLine] : items
+  const pricedItems = items.map(withE1Price)
 
   // Baris asuransi hanya pratinjau dan tidak ikut payload; backend yang menambahkannya saat E-Slip disimpan
   const insuranceTiers = useInsuranceTiers(items.length > 0)
-  const insuranceLines = getInsuranceLines(items, insuranceTiers.tiers)
+  const insuranceLines = getInsuranceLines(pricedItems, insuranceTiers.tiers)
   const insurancePending = items.length > 0 && (insuranceTiers.loading || Boolean(insuranceTiers.error))
 
   const today = toDateInputValue(new Date())
@@ -148,8 +151,9 @@ export function SlipFormPage() {
 
   const itemsSubtotal = items.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
+  const e1Discount = itemsSubtotal - pricedItems.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const insuranceSubtotal = [...insuranceLines.values()].reduce((sum, line) => sum + estimateSubtotal(line), 0)
-  const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0) + insuranceSubtotal
+  const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0) - e1Discount + insuranceSubtotal
   const selectedQuantities = Object.fromEntries(items.map((item) => [item.sku, Number(item.quantity) || 0]))
   const missingRequirements = getMissingRequirements({
     customerName,
@@ -180,6 +184,10 @@ export function SlipFormPage() {
 
   function updateQuantity(sku, quantity) {
     setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, quantity } : item)))
+  }
+
+  function toggleE1(sku, useE1) {
+    setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, use_e1: useE1 } : item)))
   }
 
   function removeItem(sku) {
@@ -218,6 +226,7 @@ export function SlipFormPage() {
           original_price: item.original_price,
           discount_price: item.discount_price,
           ...getIndentPayload(indentEntries, item.sku),
+          ...getE1Payload(item),
         })),
       })
       navigate(`/slips/${created.slip_number}`, { replace: true })
@@ -322,11 +331,24 @@ export function SlipFormPage() {
                                   Indent
                                 </Badge>
                               )}
+                              {Boolean(item.e1_percent_discount) && (
+                                <E1PromoToggle
+                                  id={`e1-${item.sku}`}
+                                  percent={item.e1_percent_discount}
+                                  checked={Boolean(item.use_e1)}
+                                  onCheckedChange={(checked) => toggleE1(item.sku, checked)}
+                                />
+                              )}
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <p className="font-medium">{formatRupiah(item.effective_price)}</p>
-                            {item.discount_price !== null && (
+                            <p className="font-medium">{formatRupiah(withE1Price(item).effective_price)}</p>
+                            {item.use_e1 && (
+                              <p className="text-xs text-muted-foreground line-through">
+                                {formatRupiah(item.effective_price)}
+                              </p>
+                            )}
+                            {!item.use_e1 && item.discount_price !== null && (
                               <p className="text-xs text-muted-foreground line-through">
                                 {formatRupiah(item.original_price)}
                               </p>
@@ -345,7 +367,7 @@ export function SlipFormPage() {
                             />
                           </td>
                           <td className="px-3 py-2 text-right font-semibold">
-                            {formatRupiah(estimateSubtotal(item))}
+                            {formatRupiah(estimateSubtotal(withE1Price(item)))}
                           </td>
                           <td className="px-3 py-2">
                             <Button
@@ -510,6 +532,12 @@ export function SlipFormPage() {
                   </dt>
                   <dd className="font-medium text-foreground">{formatRupiah(itemsSubtotal)}</dd>
                 </div>
+                {e1Discount > 0 && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Diskon E1</dt>
+                    <dd className="font-medium text-foreground">−{formatRupiah(e1Discount)}</dd>
+                  </div>
+                )}
                 {insuranceLines.size > 0 && (
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-muted-foreground">Asuransi</dt>

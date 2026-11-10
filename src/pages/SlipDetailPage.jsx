@@ -32,8 +32,8 @@ import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { SpoValidationCard } from "@/components/slip/SpoValidationCard"
 import { useSlipDetail } from "@/hooks/useSlipDetail"
 import { cn } from "@/lib/utils"
-import { formatDate, formatDateTime, formatRupiah } from "@/utils/formatters"
-import { getInactiveBarcodeMessage, isBarcodeActive, isDeliveryItem, isInsuranceItem } from "@/utils/slip"
+import { formatDate, formatDateTime, formatPercent, formatRupiah } from "@/utils/formatters"
+import { getInactiveBarcodeMessage, isBarcodeActive, isDeliveryItem, isE1Item, isInsuranceItem } from "@/utils/slip"
 
 const ERROR_MESSAGES = {
   404: "E-Slip tidak ditemukan.",
@@ -207,6 +207,11 @@ export function SlipDetailPage() {
                         {isInsuranceItem(item) && (
                           <Badge variant="secondary" className="font-normal">
                             Asuransi
+                          </Badge>
+                        )}
+                        {isE1Item(item) && (
+                          <Badge variant="secondary" className="font-normal">
+                            E1 −{formatPercent(item.e1_percent_discount)}
                           </Badge>
                         )}
                         {item.is_indent && (

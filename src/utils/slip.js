@@ -44,3 +44,8 @@ export function isDeliveryItem(item) {
 export function isInsuranceItem(item) {
   return Boolean(item.insured_item_id)
 }
+
+// Item yang memakai promo E1 menyimpan persen E1 yang dipakai
+export function isE1Item(item) {
+  return Boolean(item.e1_percent_discount)
+}
