@@ -343,9 +343,14 @@ export function SlipFormPage() {
                           </td>
                           <td className="px-3 py-2 text-right">
                             <p className="font-medium">{formatRupiah(withE1Price(item).effective_price)}</p>
-                            {item.use_e1 && (
+                            {item.use_e1 && item.discount_price !== null && (
                               <p className="text-xs text-muted-foreground line-through">
                                 {formatRupiah(item.effective_price)}
+                              </p>
+                            )}
+                            {item.use_e1 && (
+                              <p className="text-xs whitespace-nowrap text-muted-foreground">
+                                Harga normal <span className="line-through">{formatRupiah(item.original_price)}</span>
                               </p>
                             )}
                             {!item.use_e1 && item.discount_price !== null && (
@@ -551,7 +556,7 @@ export function SlipFormPage() {
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-3 border-t border-input pt-3">
-                  <dt className="font-semibold text-foreground">Total estimasi</dt>
+                  <dt className="font-semibold text-foreground">Total belanja</dt>
                   <dd className="text-lg font-bold text-foreground">{formatRupiah(totalEstimated)}</dd>
                 </div>
               </dl>

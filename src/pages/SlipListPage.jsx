@@ -147,7 +147,7 @@ export function SlipListPage() {
               <TableRow className="hover:bg-transparent border-b">
                 <TableHead className={headClass}>No. Slip</TableHead>
                 <TableHead className={headClass}>Customer</TableHead>
-                <TableHead className={`${headClass} text-right`}>Total Estimasi</TableHead>
+                <TableHead className={`${headClass} text-right`}>Total Belanja</TableHead>
                 <TableHead className={`${headClass} text-center`}>Status</TableHead>
                 <TableHead className={headClass}>Dibuat</TableHead>
               </TableRow>

@@ -32,6 +32,7 @@ import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { SpoValidationCard } from "@/components/slip/SpoValidationCard"
 import { useSlipDetail } from "@/hooks/useSlipDetail"
 import { cn } from "@/lib/utils"
+import { getE1DiscountTotal } from "@/utils/e1Promo"
 import { formatDate, formatDateTime, formatPercent, formatRupiah } from "@/utils/formatters"
 import { getInactiveBarcodeMessage, isBarcodeActive, isDeliveryItem, isE1Item, isInsuranceItem } from "@/utils/slip"
 
@@ -153,7 +154,7 @@ export function SlipDetailPage() {
               </div>
               <div className="sm:text-right">
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Total Estimasi
+                  Total Belanja
                 </span>
                 <p className="text-2xl font-bold text-foreground">{formatRupiah(slip.total_estimated)}</p>
                 <p className="text-sm text-muted-foreground">
@@ -187,8 +188,8 @@ export function SlipDetailPage() {
                   <TableHead className="px-6">SKU</TableHead>
                   <TableHead className="px-6">Nama Produk</TableHead>
                   <TableHead className="px-6 text-right">Qty</TableHead>
-                  <TableHead className="px-6 text-right">Harga</TableHead>
-                  <TableHead className="px-6 text-right">Harga Diskon</TableHead>
+                  <TableHead className="px-6 text-right">NSP/PSP</TableHead>
+                  <TableHead className="px-6 text-right">Diskon E1</TableHead>
                   <TableHead className="px-6 text-right">Subtotal</TableHead>
                 </TableRow>
               </TableHeader>
@@ -222,9 +223,9 @@ export function SlipDetailPage() {
                       </div>
                     </TableCell>
                     <TableCell className="px-6 text-right">{item.quantity}</TableCell>
-                    <TableCell className="px-6 text-right">{formatRupiah(item.original_price)}</TableCell>
+                    <TableCell className="px-6 text-right">{formatRupiah(item.e1_base_price ?? item.effective_price)}</TableCell>
                     <TableCell className="px-6 text-right">
-                      {item.discount_price !== null ? formatRupiah(item.discount_price) : "-"}
+                      {isE1Item(item) ? `−${formatRupiah(getE1DiscountTotal(item))}` : "-"}
                     </TableCell>
                     <TableCell className="px-6 text-right font-semibold">{formatRupiah(item.subtotal)}</TableCell>
                   </TableRow>
@@ -233,7 +234,7 @@ export function SlipDetailPage() {
               <TableFooter>
                 <TableRow>
                   <TableCell colSpan={5} className="px-6 text-right font-semibold">
-                    Total Estimasi
+                    Total Belanja
                   </TableCell>
                   <TableCell className="px-6 text-right font-bold">{formatRupiah(slip.total_estimated)}</TableCell>
                 </TableRow>

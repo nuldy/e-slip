@@ -30,7 +30,7 @@ export function PaymentSuccessDialog({ slip, open, onOpenChange }) {
 
         <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-left">
           <div>
-            <dt className="text-xs text-muted-foreground">Total estimasi</dt>
+            <dt className="text-xs text-muted-foreground">Total belanja</dt>
             <dd className="font-semibold text-foreground">{formatRupiah(slip.total_estimated)}</dd>
           </div>
           <div>
