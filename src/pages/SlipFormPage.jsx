@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -20,9 +21,21 @@ import {
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
 import { ItemPicker } from "@/components/slip/ItemPicker"
+import { DeliveryItemSelect } from "@/components/slip/DeliveryItemSelect"
+import { IndentSupplierFields } from "@/components/slip/IndentSupplierFields"
+import { useDeliveryItems } from "@/hooks/useDeliveryItems"
+import { cn } from "@/lib/utils"
 import { createSlip } from "@/services/slipService"
-import { formatRupiah } from "@/utils/formatters"
-import { Trash2 } from "lucide-react"
+import { formatRupiah, toDateInputValue } from "@/utils/formatters"
+import {
+  createIndentRow,
+  getIndentEntries,
+  getIndentMissingRequirements,
+  getIndentPayload,
+  keepAutoIndentItem,
+  removeIndentItem,
+} from "@/utils/indent"
+import { CalendarClock, FileText, Store, Trash2, Truck } from "lucide-react"
 
 // Perkiraan subtotal untuk tampilan; nilai final dihitung ulang oleh backend
 function estimateSubtotal(item) {
@@ -35,12 +48,66 @@ function isValidQuantity(quantity) {
   return Number.isInteger(number) && number > 0
 }
 
-function getMissingRequirements({ customerName, items }) {
+// Cara customer menerima barang; hanya satu yang bisa dicentang
+const FULFILLMENT_OPTIONS = [
+  { value: "delivery", label: "Delivery", description: "Barang dikirim ke alamat customer", icon: Truck },
+  { value: "pickup", label: "Pickup", description: "Customer mengambil barang di toko", icon: Store },
+]
+
+function getMissingRequirements({ customerName, fulfillment, address, deliveryItemRequired, deliveryItem, items, indentEntries, today }) {
   const missing = []
   if (!customerName.trim()) missing.push("nama customer")
+  if (!fulfillment) missing.push("pilihan Delivery atau Pickup")
+  if (fulfillment === "delivery" && !address.trim()) missing.push("alamat kirim")
+  if (deliveryItemRequired && !deliveryItem) missing.push("ongkos kirim")
   if (items.length === 0) missing.push("minimal 1 item")
   if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty item berupa bilangan bulat minimal 1")
+  missing.push(...getIndentMissingRequirements(indentEntries, today))
   return missing
+}
+
+function FormSection({ step, title, description, className, children }) {
+  return (
+    <Card className={cn("shadow-xs", className)}>
+      <CardHeader>
+        <div className="flex items-start gap-3">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+            {step}
+          </span>
+          <div className="flex flex-col gap-0.5">
+            <CardTitle className="text-base font-bold">{title}</CardTitle>
+            <CardDescription>{description}</CardDescription>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5">{children}</CardContent>
+    </Card>
+  )
+}
+
+// Seluruh kartu bisa diklik; checkbox tetap menjadi kontrolnya
+function ChoiceCard({ id, checked, onCheckedChange, icon: Icon, title, description }) {
+  return (
+    <label
+      htmlFor={id}
+      className={cn(
+        "flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors",
+        checked ? "border-primary bg-primary/5" : "border-input bg-card hover:bg-muted/40"
+      )}
+    >
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(value) => onCheckedChange(value === true)}
+        className="mt-0.5"
+      />
+      <Icon className={cn("size-5 shrink-0", checked ? "text-primary" : "text-muted-foreground")} />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-semibold text-foreground">{title}</span>
+        <span className="text-sm text-muted-foreground">{description}</span>
+      </span>
+    </label>
+  )
 }
 
 export function SlipFormPage() {
@@ -48,17 +115,47 @@ export function SlipFormPage() {
 
   const [customerName, setCustomerName] = useState("")
   const [phoneNumber, setPhoneNumber] = useState("")
+  const [fulfillment, setFulfillment] = useState(null)
   const [address, setAddress] = useState("")
+  const [deliveryItemSku, setDeliveryItemSku] = useState("")
   const [hasSpo, setHasSpo] = useState(false)
+  const [isIndent, setIsIndent] = useState(false)
+  const [indentRows, setIndentRows] = useState(() => [createIndentRow()])
   const [items, setItems] = useState([])
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
-  const totalEstimated = items.reduce((sum, item) => sum + estimateSubtotal(item), 0)
+  const isDelivery = fulfillment === "delivery"
+  const deliveryOptions = useDeliveryItems(isDelivery)
+  const deliveryItem = isDelivery ? deliveryOptions.items.find((item) => item.sku === deliveryItemSku) ?? null : null
+  const hasNoDeliveryItems = !deliveryOptions.loading && !deliveryOptions.error && deliveryOptions.items.length === 0
+  const deliveryItemRequired = isDelivery && !hasNoDeliveryItems
+  const deliveryLine = deliveryItem ? { ...deliveryItem, quantity: 1 } : null
+  const slipItems = deliveryLine ? [...items, deliveryLine] : items
+
+  const today = toDateInputValue(new Date())
+  const indentEntries = isIndent ? getIndentEntries(indentRows, items) : []
+  const indentSkus = new Set(indentEntries.map((entry) => entry.sku).filter(Boolean))
+
+  const itemsSubtotal = items.reduce((sum, item) => sum + estimateSubtotal(item), 0)
+  const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
+  const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const selectedQuantities = Object.fromEntries(items.map((item) => [item.sku, Number(item.quantity) || 0]))
-  const missingRequirements = getMissingRequirements({ customerName, items })
+  const missingRequirements = getMissingRequirements({
+    customerName,
+    fulfillment,
+    address,
+    deliveryItemRequired,
+    deliveryItem,
+    items,
+    indentEntries,
+    today,
+  })
 
   function addItem(catalogItem) {
+    if (isIndent && !items.some((item) => item.sku === catalogItem.sku)) {
+      setIndentRows((prev) => keepAutoIndentItem(prev, items))
+    }
     setItems((prev) => {
       const existing = prev.find((item) => item.sku === catalogItem.sku)
       if (existing) {
@@ -75,7 +172,21 @@ export function SlipFormPage() {
   }
 
   function removeItem(sku) {
+    const remainingItemCount = items.filter((item) => item.sku !== sku).length
+    setIndentRows((prev) => removeIndentItem(prev, sku, remainingItemCount))
     setItems((prev) => prev.filter((item) => item.sku !== sku))
+  }
+
+  function updateIndentRow(index, field, value) {
+    setIndentRows((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
+  }
+
+  function addIndentRow() {
+    setIndentRows((prev) => [...prev, createIndentRow(prev[prev.length - 1])])
+  }
+
+  function removeIndentRow(index) {
+    setIndentRows((prev) => prev.filter((_, i) => i !== index))
   }
 
   async function handleSubmit(e) {
@@ -87,14 +198,15 @@ export function SlipFormPage() {
       const created = await createSlip({
         customer_name: customerName.trim(),
         customer_phone: phoneNumber.trim(),
-        shipping_address: address.trim(),
+        shipping_address: isDelivery ? address.trim() : "",
         is_spo: hasSpo,
-        items: items.map((item) => ({
+        items: slipItems.map((item) => ({
           sku: item.sku,
           item_name: item.item_name,
           quantity: Number(item.quantity),
           original_price: item.original_price,
           discount_price: item.discount_price,
+          ...getIndentPayload(indentEntries, item.sku),
         })),
       })
       navigate(`/slips/${created.slip_number}`, { replace: true })
@@ -105,7 +217,7 @@ export function SlipFormPage() {
   }
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-6">
+    <div className="w-full space-y-6">
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem>
@@ -120,16 +232,16 @@ export function SlipFormPage() {
         </BreadcrumbList>
       </Breadcrumb>
 
-      <Card className="shadow-xs">
-        <CardHeader>
-          <CardTitle className="text-xl font-bold">Buat E-SLIP</CardTitle>
-          <CardDescription>
-            Isi data customer dan pilih item yang akan dibayar di kasir.
-          </CardDescription>
-        </CardHeader>
+      <div>
+        <h2 className="text-xl font-bold tracking-tight text-foreground">Buat E-SLIP</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Isi data customer dan pilih item yang akan dibayar di kasir.
+        </p>
+      </div>
 
-        <CardContent>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <form onSubmit={handleSubmit} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <FormSection step={1} title="Data Customer" description="Nama dan nomor HP customer yang membeli.">
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="customerName">Nama customer</Label>
@@ -145,7 +257,9 @@ export function SlipFormPage() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor="phoneNumber">No HP</Label>
+                <Label htmlFor="phoneNumber">
+                  No HP <span className="font-normal text-muted-foreground">(opsional)</span>
+                </Label>
                 <Input
                   id="phoneNumber"
                   type="tel"
@@ -156,139 +270,250 @@ export function SlipFormPage() {
                 />
               </div>
             </div>
+          </FormSection>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="address">Alamat kirim</Label>
-              <Input
-                id="address"
-                type="text"
-                placeholder="Alamat lengkap"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
+          {/* overflow-visible agar dropdown pencarian item tidak terpotong kartu */}
+          <FormSection
+            step={2}
+            title="Item"
+            className="overflow-visible"
+          >
+            <ItemPicker onSelect={addItem} selectedQuantities={selectedQuantities} />
+
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead className="bg-muted/70 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2.5">Item</th>
+                    <th className="px-3 py-2.5 w-36 text-right">Harga</th>
+                    <th className="px-3 py-2.5 w-24">Qty</th>
+                    <th className="px-3 py-2.5 w-36 text-right">Subtotal</th>
+                    <th className="px-3 py-2.5 w-12" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.length === 0 ? (
+                    <tr className="border-t">
+                      <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
+                        Belum ada item. Cari dan klik item pada daftar di atas.
+                      </td>
+                    </tr>
+                  ) : (
+                    items.map((item) => (
+                      <tr key={item.sku} className="border-t align-middle">
+                        <td className="px-3 py-2">
+                          <p className="font-medium text-foreground">{item.item_name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
+                            {indentSkus.has(item.sku) && (
+                              <Badge variant="secondary" className="font-normal">
+                                Indent
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <p className="font-medium">{formatRupiah(item.effective_price)}</p>
+                          {item.discount_price !== null && (
+                            <p className="text-xs text-muted-foreground line-through">
+                              {formatRupiah(item.original_price)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          <Input
+                            aria-label={`Qty ${item.item_name}`}
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={item.quantity}
+                            onChange={(e) => updateQuantity(item.sku, e.target.value)}
+                            required
+                            className="h-9"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold">
+                          {formatRupiah(estimateSubtotal(item))}
+                        </td>
+                        <td className="px-3 py-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Hapus ${item.item_name}`}
+                            onClick={() => removeItem(item.sku)}
+                            className="cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                  {deliveryLine && (
+                    <tr className="border-t align-middle">
+                      <td className="px-3 py-2">
+                        <p className="font-medium text-foreground">{deliveryLine.item_name}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-mono text-xs text-muted-foreground">{deliveryLine.sku}</p>
+                          <Badge variant="secondary" className="font-normal">
+                            Ongkos kirim
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <p className="font-medium">{formatRupiah(deliveryLine.effective_price)}</p>
+                        {deliveryLine.discount_price !== null && (
+                          <p className="text-xs text-muted-foreground line-through">
+                            {formatRupiah(deliveryLine.original_price)}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {/* Qty ongkos kirim tidak bisa diubah; ganti lewat pilihan Ongkos kirim */}
+                        <Input
+                          aria-label={`Qty ${deliveryLine.item_name}`}
+                          type="number"
+                          value={deliveryLine.quantity}
+                          disabled
+                          className="h-9"
+                        />
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold">
+                        {formatRupiah(estimateSubtotal(deliveryLine))}
+                      </td>
+                      <td className="px-3 py-2" />
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </FormSection>
+
+          <FormSection step={3} title="Pengiriman" description="Pilih cara customer menerima barang.">
+            <div role="group" aria-label="Pengiriman" className="grid gap-3 sm:grid-cols-2">
+              {FULFILLMENT_OPTIONS.map((option) => (
+                <ChoiceCard
+                  key={option.value}
+                  id={option.value}
+                  checked={fulfillment === option.value}
+                  onCheckedChange={(checked) => setFulfillment(checked ? option.value : null)}
+                  icon={option.icon}
+                  title={option.label}
+                  description={option.description}
+                />
+              ))}
+            </div>
+
+            {isDelivery && (
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="address">Alamat kirim</Label>
+                  <Input
+                    id="address"
+                    type="text"
+                    placeholder="Alamat lengkap"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="deliveryItem">Ongkos kirim</Label>
+                  <DeliveryItemSelect
+                    id="deliveryItem"
+                    items={deliveryOptions.items}
+                    loading={deliveryOptions.loading}
+                    error={deliveryOptions.error}
+                    onRetry={deliveryOptions.reload}
+                    value={deliveryItem?.sku ?? ""}
+                    onChange={setDeliveryItemSku}
+                    required={deliveryItemRequired}
+                  />
+                </div>
+              </div>
+            )}
+          </FormSection>
+
+          <FormSection step={4} title="Opsi Tambahan" description="Centang bila berlaku untuk pesanan ini.">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <ChoiceCard
+                id="hasSpo"
+                checked={hasSpo}
+                onCheckedChange={setHasSpo}
+                icon={FileText}
+                title="Ada SPO"
+                description="Nomor SPO divalidasi di halaman detail setelah disimpan. Barcode terbit setelah SPO valid."
+              />
+              <ChoiceCard
+                id="isIndent"
+                checked={isIndent}
+                onCheckedChange={setIsIndent}
+                icon={CalendarClock}
+                title="Indent Supplier"
+                description="Stok di toko hanya unit display, barang dipesan ke supplier."
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex h-9 items-center gap-2.5">
-                <Checkbox
-                  id="hasSpo"
-                  checked={hasSpo}
-                  onCheckedChange={(checked) => setHasSpo(checked === true)}
-                />
-                <Label htmlFor="hasSpo" className="font-semibold cursor-pointer">
-                  Ada SPO
-                </Label>
-              </div>
+            {isIndent && (
+              <IndentSupplierFields
+                items={items}
+                entries={indentEntries}
+                today={today}
+                onChange={updateIndentRow}
+                onAdd={addIndentRow}
+                onRemove={removeIndentRow}
+              />
+            )}
+          </FormSection>
+        </div>
 
-              {hasSpo && (
-                <p className="text-sm text-muted-foreground">
-                  Nomor SPO diisi dan divalidasi di halaman detail setelah E-Slip disimpan. Barcode terbit setelah SPO divalidasi.
+        <aside className="lg:sticky lg:top-24">
+          <Card className="shadow-xs">
+            <CardHeader>
+              <CardTitle className="text-base font-bold">Ringkasan</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <dl className="flex flex-col gap-2 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    Item ({items.length} item · {totalQuantity} pcs)
+                  </dt>
+                  <dd className="font-medium text-foreground">{formatRupiah(itemsSubtotal)}</dd>
+                </div>
+                {deliveryLine && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Ongkos kirim</dt>
+                    <dd className="font-medium text-foreground">{formatRupiah(estimateSubtotal(deliveryLine))}</dd>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 border-t border-input pt-3">
+                  <dt className="font-semibold text-foreground">Total estimasi</dt>
+                  <dd className="text-lg font-bold text-foreground">{formatRupiah(totalEstimated)}</dd>
+                </div>
+              </dl>
+
+              {missingRequirements.length > 0 && (
+                <div className="rounded-md bg-secondary p-3 text-sm text-secondary-foreground">
+                  <p className="font-semibold">Lengkapi dulu sebelum menyimpan:</p>
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                    {missingRequirements.map((requirement) => (
+                      <li key={requirement} className="first-letter:uppercase">
+                        {requirement}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {error && (
+                <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
+                  {error}
                 </p>
               )}
-            </div>
 
-            <div className="flex flex-col gap-2">
-              <Label className="font-semibold">Item</Label>
-              <ItemPicker onSelect={addItem} selectedQuantities={selectedQuantities} />
-
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[640px] text-sm">
-                  <thead className="bg-muted/70 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    <tr>
-                      <th className="px-3 py-2.5">Item</th>
-                      <th className="px-3 py-2.5 w-36 text-right">Harga</th>
-                      <th className="px-3 py-2.5 w-24">Qty</th>
-                      <th className="px-3 py-2.5 w-36 text-right">Subtotal</th>
-                      <th className="px-3 py-2.5 w-12" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.length === 0 ? (
-                      <tr className="border-t">
-                        <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
-                          Belum ada item. Cari dan klik item pada daftar di atas.
-                        </td>
-                      </tr>
-                    ) : (
-                      items.map((item) => (
-                        <tr key={item.sku} className="border-t align-middle">
-                          <td className="px-3 py-2">
-                            <p className="font-medium text-foreground">{item.item_name}</p>
-                            <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <p className="font-medium">{formatRupiah(item.effective_price)}</p>
-                            {item.discount_price !== null && (
-                              <p className="text-xs text-muted-foreground line-through">
-                                {formatRupiah(item.original_price)}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-3 py-2">
-                            <Input
-                              aria-label={`Qty ${item.item_name}`}
-                              type="number"
-                              min={1}
-                              step={1}
-                              value={item.quantity}
-                              onChange={(e) => updateQuantity(item.sku, e.target.value)}
-                              required
-                              className="h-9"
-                            />
-                          </td>
-                          <td className="px-3 py-2 text-right font-semibold">
-                            {formatRupiah(estimateSubtotal(item))}
-                          </td>
-                          <td className="px-3 py-2">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Hapus ${item.item_name}`}
-                              onClick={() => removeItem(item.sku)}
-                              className="cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            >
-                              <Trash2 className="size-4" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between rounded-lg border bg-muted/40 p-3.5">
-              <span className="text-sm font-medium text-muted-foreground">
-                Total estimasi
-              </span>
-              <span className="text-base font-bold text-foreground">
-                {formatRupiah(totalEstimated)}
-              </span>
-            </div>
-
-            {error && (
-              <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
-                {error}
-              </p>
-            )}
-
-            <div className="flex flex-col gap-2.5 pt-2">
-              {/* Tooltip di pembungkus: tombol disabled tidak menerima hover. Fokus lewat tabIndex untuk tap di HP dan keyboard */}
-              <div
-                tabIndex={missingRequirements.length > 0 ? 0 : undefined}
-                className="group relative rounded-md outline-none has-disabled:cursor-not-allowed focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                {missingRequirements.length > 0 && (
-                  <p
-                    role="tooltip"
-                    className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-max max-w-full -translate-x-1/2 rounded-md bg-foreground px-3 py-1.5 text-center text-xs text-background shadow-md group-hover:block group-focus:block"
-                  >
-                    Lengkapi dulu: {missingRequirements.join(", ")}.
-                  </p>
-                )}
-
+              <div className="flex flex-col gap-2.5">
                 <Button
                   type="submit"
                   disabled={submitting || missingRequirements.length > 0}
@@ -296,20 +521,20 @@ export function SlipFormPage() {
                 >
                   {submitting ? "Menyimpan..." : "Simpan E-SLIP"}
                 </Button>
-              </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
-                onClick={() => navigate("/slips")}
-              >
-                Batal
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+                  onClick={() => navigate("/slips")}
+                >
+                  Batal
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </aside>
+      </form>
     </div>
   )
 }

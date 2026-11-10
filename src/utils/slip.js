@@ -32,3 +32,10 @@ const INACTIVE_BARCODE_MESSAGES = {
 export function getInactiveBarcodeMessage(status) {
   return INACTIVE_BARCODE_MESSAGES[status] || "Slip sudah tidak berlaku, barcode tidak dapat discan di kasir."
 }
+
+// SKU produk diawali kode department; item ongkos kirim ada di department 73
+const DELIVERY_SKU_PREFIX = "73"
+
+export function isDeliveryItem(item) {
+  return String(item.sku).startsWith(DELIVERY_SKU_PREFIX)
+}
