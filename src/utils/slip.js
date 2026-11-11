@@ -1,5 +1,5 @@
 // Confirm: E-Slip ber-SPO yang menunggu validasi SPO di halaman detail (belum punya barcode)
-export const SLIP_STATUSES = ["Confirm", "Open", "Locked", "Paid", "Expired", "Cancelled"]
+export const SLIP_STATUSES = ["Confirm", "Open", "Locked", "Paid", "Expired", "Cancelled", "Void", "Returned", "Partial_Returned"]
 
 // Status yang masih bisa diproses kasir POS; Locked tetap aktif agar kasir bisa scan ulang
 const BARCODE_ACTIVE_STATUSES = ["Open", "Locked"]
@@ -11,6 +11,9 @@ const STATUS_BADGE_CLASSES = {
   Paid: "bg-emerald-100 text-emerald-700 border-emerald-200",
   Expired: "bg-gray-100 text-gray-600 border-gray-200",
   Cancelled: "bg-red-100 text-red-700 border-red-200",
+  Void: "bg-rose-100 text-rose-700 border-rose-200",
+  Returned: "bg-purple-100 text-purple-700 border-purple-200",
+  Partial_Returned: "bg-indigo-100 text-indigo-700 border-indigo-200",
 }
 
 export function getStatusBadgeClass(status) {
@@ -27,6 +30,9 @@ const INACTIVE_BARCODE_MESSAGES = {
   Paid: "E-Slip sudah dibayar. Barcode tidak ditampilkan lagi.",
   Cancelled: "E-Slip dibatalkan. Barcode tidak dapat digunakan di kasir.",
   Expired: "E-Slip sudah kedaluwarsa. Barcode tidak dapat discan di kasir.",
+  Void: "E-Slip telah dibatalkan (VOID). Barcode tidak dapat digunakan lagi.",
+  Returned: "E-Slip telah diretur. Barcode tidak dapat digunakan lagi.",
+  Partial_Returned: "Sebagian item pada E-Slip telah diretur.",
 }
 
 export function getInactiveBarcodeMessage(status) {
