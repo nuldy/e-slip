@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { getCatalogItems } from "@/services/itemService"
-import { formatRupiah } from "@/utils/formatters"
+import { formatPercent, formatRupiah } from "@/utils/formatters"
 import { Loader2, Plus, Search } from "lucide-react"
 
 const SEARCH_DELAY_MS = 300
@@ -134,6 +134,11 @@ export function ItemPicker({ onSelect, selectedQuantities = {} }) {
                     <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
+                    {Boolean(item.e1_percent_discount) && (
+                      <Badge variant="outline" className="font-normal">
+                        E1 −{formatPercent(item.e1_percent_discount)}
+                      </Badge>
+                    )}
                     {inSlip && (
                       <Badge variant="secondary" className="font-normal">
                         {inSlip} di slip

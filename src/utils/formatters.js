@@ -5,6 +5,10 @@ export function formatRupiah(amount) {
   return `Rp ${amount.toLocaleString("id-ID")}`
 }
 
+export function formatPercent(value) {
+  return `${Number(value).toLocaleString("id-ID")}%`
+}
+
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
   timeStyle: "short",
