@@ -8,3 +8,8 @@ export function getCatalogItems({ search } = {}) {
 export function getDeliveryItems() {
   return apiRequest("/items/delivery")
 }
+
+// Tier asuransi AUM yang tersedia di toko user, untuk pratinjau baris asuransi
+export function getInsuranceTiers() {
+  return apiRequest("/items/insurance")
+}
