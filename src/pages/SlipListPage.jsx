@@ -152,13 +152,14 @@ export function SlipListPage() {
                 <TableHead className={`${headClass} text-right`}>Total Belanja</TableHead>
                 <TableHead className={`${headClass} text-center`}>Status</TableHead>
                 <TableHead className={headClass}>Dibuat</TableHead>
+                <TableHead className={headClass}>Trx Number</TableHead>
               </TableRow>
             </TableHeader>
 
             <TableBody>
               {slips.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <ReceiptText className="size-8 text-muted-foreground/40" />
                       {hasFilters ? (
@@ -215,6 +216,9 @@ export function SlipListPage() {
                     </TableCell>
                     <TableCell className="py-4 px-6 text-sm text-muted-foreground">
                       {formatDateTime(slip.created_at)}
+                    </TableCell>
+                    <TableCell className="py-4 px-6 font-mono text-sm text-foreground">
+                      {slip.pos_trx_number || "-"}
                     </TableCell>
                   </TableRow>
                 ))

@@ -203,6 +203,12 @@ export function SlipDetailPage() {
               </InfoField>
               <InfoField label="Dibuat oleh">{slip.created_by}</InfoField>
               <InfoField label="Dibuat pada">{formatDateTime(slip.created_at)}</InfoField>
+              {slip.pos_trx_number && (
+                <InfoField label="Trx Number">{slip.pos_trx_number}</InfoField>
+              )}
+              {slip.paid_by_cashier_name && (
+                <InfoField label="Kasir">{slip.paid_by_cashier_name}</InfoField>
+              )}
               {returnSlip && (
                 <>
                   <InfoField label="Slip asal">
@@ -342,6 +348,26 @@ export function SlipDetailPage() {
                           · oleh {log.changed_by} ({log.change_source})
                         </span>
                       </p>
+                      {(log.trx_number || log.cashier_name) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          {log.trx_number && (
+                            <span>
+                              Trx Number:{" "}
+                              <span className="font-mono font-medium text-foreground">
+                                {log.trx_number}
+                              </span>
+                            </span>
+                          )}
+                          {log.cashier_name && (
+                            <span>
+                              Kasir:{" "}
+                              <span className="font-medium text-foreground">
+                                {log.cashier_name}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>
