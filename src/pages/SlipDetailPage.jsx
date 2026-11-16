@@ -28,13 +28,21 @@ import { LoadingState } from "@/components/common/LoadingState"
 import { ErrorState } from "@/components/common/ErrorState"
 import { PaymentSuccessDialog } from "@/components/slip/PaymentSuccessDialog"
 import { SlipBarcode } from "@/components/slip/SlipBarcode"
+import { SlipReturnsCard } from "@/components/slip/SlipReturnsCard"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { SpoValidationCard } from "@/components/slip/SpoValidationCard"
 import { useSlipDetail } from "@/hooks/useSlipDetail"
 import { cn } from "@/lib/utils"
 import { getE1DiscountTotal } from "@/utils/e1Promo"
 import { formatDate, formatDateTime, formatPercent, formatRupiah } from "@/utils/formatters"
-import { getInactiveBarcodeMessage, isBarcodeActive, isDeliveryItem, isE1Item, isInsuranceItem } from "@/utils/slip"
+import {
+  getInactiveBarcodeMessage,
+  isBarcodeActive,
+  isDeliveryItem,
+  isE1Item,
+  isInsuranceItem,
+  isReturnSlip,
+} from "@/utils/slip"
 
 const ERROR_MESSAGES = {
   404: "E-Slip tidak ditemukan.",
@@ -51,6 +59,8 @@ function getStatusTimeText(slip) {
       return `Dibayar pada ${formatDateTime(slip.paid_at)}`
     case "Cancelled":
       return slip.cancelled_at ? `Dibatalkan pada ${formatDateTime(slip.cancelled_at)}` : "Dibatalkan"
+    case "Returned":
+      return `Diretur pada ${formatDateTime(slip.created_at)}`
     case "Expired":
       return `Kedaluwarsa sejak ${formatDateTime(slip.expired_at)}`
     default:
@@ -76,6 +86,19 @@ function InfoField({ label, children }) {
   )
 }
 
+// Slip asal: total semua retur. Slip retur: dihitung sampai retur ini
+function ReturnSummary({ summary, returnSlip }) {
+  return (
+    <div className="mt-2 space-y-0.5 text-sm text-muted-foreground">
+      {returnSlip && <p>Total slip asal {formatRupiah(summary.original_total)}</p>}
+      <p className="text-red-600">
+        {returnSlip ? "Total retur s.d. slip ini" : "Total retur"} −{formatRupiah(summary.returned_total)}
+      </p>
+      <p className="font-semibold text-foreground">Setelah retur {formatRupiah(summary.total_after_return)}</p>
+    </div>
+  )
+}
+
 export function SlipDetailPage() {
   const { slipNumber } = useParams()
   const {
@@ -91,6 +114,7 @@ export function SlipDetailPage() {
   } = useSlipDetail(slipNumber)
 
   const indentItems = slip?.items.filter((item) => item.is_indent) ?? []
+  const returnSlip = Boolean(slip) && isReturnSlip(slip)
 
   return (
     <div className="w-full space-y-6">
@@ -154,12 +178,13 @@ export function SlipDetailPage() {
               </div>
               <div className="sm:text-right">
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Total Belanja
+                  {returnSlip ? "Total Retur" : "Total Belanja"}
                 </span>
                 <p className="text-2xl font-bold text-foreground">{formatRupiah(slip.total_estimated)}</p>
                 <p className="text-sm text-muted-foreground">
                   {slip.total_items} item · {slip.total_quantity} pcs
                 </p>
+                {slip.return_summary && <ReturnSummary summary={slip.return_summary} returnSlip={returnSlip} />}
               </div>
             </CardContent>
           </Card>
@@ -178,8 +203,26 @@ export function SlipDetailPage() {
               </InfoField>
               <InfoField label="Dibuat oleh">{slip.created_by}</InfoField>
               <InfoField label="Dibuat pada">{formatDateTime(slip.created_at)}</InfoField>
+              {slip.pos_trx_number && (
+                <InfoField label="Trx Number">{slip.pos_trx_number}</InfoField>
+              )}
+              {slip.paid_by_cashier_name && (
+                <InfoField label="Kasir">{slip.paid_by_cashier_name}</InfoField>
+              )}
+              {returnSlip && (
+                <>
+                  <InfoField label="Slip asal">
+                    <Link to={`/slips/${slip.ref_slip_number}`} className="font-mono hover:underline">
+                      {slip.ref_slip_number}
+                    </Link>
+                  </InfoField>
+                  <InfoField label="Struk retur">{slip.return_receipt_number}</InfoField>
+                </>
+              )}
             </CardContent>
           </Card>
+
+          {slip.returns.length > 0 && <SlipReturnsCard returns={slip.returns} />}
 
           <div className="w-full overflow-hidden rounded-xl border bg-card shadow-xs">
             <Table className="w-full">
@@ -188,7 +231,7 @@ export function SlipDetailPage() {
                   <TableHead className="px-6">SKU</TableHead>
                   <TableHead className="px-6">Nama Produk</TableHead>
                   <TableHead className="px-6 text-right">Qty</TableHead>
-                  <TableHead className="px-6 text-right">NSP/PSP</TableHead>
+                  <TableHead className="px-6 text-right">{returnSlip ? "Harga Retur" : "NSP/PSP"}</TableHead>
                   <TableHead className="px-6 text-right">Diskon E1</TableHead>
                   <TableHead className="px-6 text-right">Subtotal</TableHead>
                 </TableRow>
@@ -234,7 +277,7 @@ export function SlipDetailPage() {
               <TableFooter>
                 <TableRow>
                   <TableCell colSpan={5} className="px-6 text-right font-semibold">
-                    Total Belanja
+                    {returnSlip ? "Total Retur" : "Total Belanja"}
                   </TableCell>
                   <TableCell className="px-6 text-right font-bold">{formatRupiah(slip.total_estimated)}</TableCell>
                 </TableRow>
@@ -290,7 +333,7 @@ export function SlipDetailPage() {
                     <li key={log.id} className="relative">
                       <span className="absolute -left-[25px] top-1.5 size-2.5 rounded-full bg-brand" />
                       <div className="flex flex-wrap items-center gap-2 text-sm">
-                        {log.previous_status && (
+                        {log.previous_status && log.previous_status !== log.new_status && (
                           <>
                             <span className="text-muted-foreground">{log.previous_status}</span>
                             <span className="text-muted-foreground">→</span>
@@ -305,6 +348,26 @@ export function SlipDetailPage() {
                           · oleh {log.changed_by} ({log.change_source})
                         </span>
                       </p>
+                      {(log.trx_number || log.cashier_name) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          {log.trx_number && (
+                            <span>
+                              Trx Number:{" "}
+                              <span className="font-mono font-medium text-foreground">
+                                {log.trx_number}
+                              </span>
+                            </span>
+                          )}
+                          {log.cashier_name && (
+                            <span>
+                              Kasir:{" "}
+                              <span className="font-medium text-foreground">
+                                {log.cashier_name}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>

@@ -1,5 +1,6 @@
 // Confirm: E-Slip ber-SPO yang menunggu validasi SPO di halaman detail (belum punya barcode)
-export const SLIP_STATUSES = ["Confirm", "Open", "Locked", "Paid", "Expired", "Cancelled"]
+// Returned: slip retur yang dibuat otomatis saat POS mengirim retur barang dari slip Paid
+export const SLIP_STATUSES = ["Confirm", "Open", "Locked", "Paid", "Expired", "Cancelled", "Returned"]
 
 // Status yang masih bisa diproses kasir POS; Locked tetap aktif agar kasir bisa scan ulang
 const BARCODE_ACTIVE_STATUSES = ["Open", "Locked"]
@@ -11,6 +12,7 @@ const STATUS_BADGE_CLASSES = {
   Paid: "bg-emerald-100 text-emerald-700 border-emerald-200",
   Expired: "bg-gray-100 text-gray-600 border-gray-200",
   Cancelled: "bg-red-100 text-red-700 border-red-200",
+  Returned: "bg-orange-100 text-orange-700 border-orange-200",
 }
 
 export function getStatusBadgeClass(status) {
@@ -27,6 +29,7 @@ const INACTIVE_BARCODE_MESSAGES = {
   Paid: "E-Slip sudah dibayar. Barcode tidak ditampilkan lagi.",
   Cancelled: "E-Slip dibatalkan. Barcode tidak dapat digunakan di kasir.",
   Expired: "E-Slip sudah kedaluwarsa. Barcode tidak dapat discan di kasir.",
+  Returned: "Slip retur, tidak untuk diproses di kasir.",
 }
 
 export function getInactiveBarcodeMessage(status) {
@@ -48,4 +51,9 @@ export function isInsuranceItem(item) {
 // Item yang memakai promo E1 menyimpan persen E1 yang dipakai
 export function isE1Item(item) {
   return Boolean(item.e1_percent_discount)
+}
+
+// Slip retur menunjuk slip asalnya; totalnya adalah nilai barang yang dikembalikan
+export function isReturnSlip(slip) {
+  return Boolean(slip.ref_slip_number)
 }
