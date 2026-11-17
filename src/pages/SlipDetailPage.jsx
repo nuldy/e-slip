@@ -36,11 +36,15 @@ import { cn } from "@/lib/utils"
 import { getE1DiscountTotal } from "@/utils/e1Promo"
 import { formatDate, formatDateTime, formatPercent, formatRupiah } from "@/utils/formatters"
 import {
+  getChangeSourceLabel,
   getInactiveBarcodeMessage,
+  getStatusBadgeClass,
+  getStatusLogActor,
   isBarcodeActive,
   isDeliveryItem,
   isE1Item,
   isInsuranceItem,
+  isReturnLog,
   isReturnSlip,
 } from "@/utils/slip"
 
@@ -52,7 +56,7 @@ const ERROR_MESSAGES = {
 function getStatusTimeText(slip) {
   switch (slip.status) {
     case "Confirm":
-      return "Menunggu validasi SPO"
+      return `Menunggu validasi SPO, berlaku sampai ${formatDateTime(slip.expired_at)}`
     case "Locked":
       return `Sedang diproses kasir sejak ${formatDateTime(slip.locked_at)}`
     case "Paid":
@@ -340,12 +344,17 @@ export function SlipDetailPage() {
                           </>
                         )}
                         <SlipStatusBadge status={log.new_status} />
+                        {isReturnLog(log) && (
+                          <Badge variant="outline" className={getStatusBadgeClass("Returned")}>
+                            Retur
+                          </Badge>
+                        )}
                         <span className="text-muted-foreground">{formatDateTime(log.created_at)}</span>
                       </div>
                       <p className="mt-1 text-sm text-foreground">
                         {log.notes || "-"}{" "}
                         <span className="text-muted-foreground">
-                          · oleh {log.changed_by} ({log.change_source})
+                          · oleh {getStatusLogActor(log)} · {getChangeSourceLabel(log.change_source)}
                         </span>
                       </p>
                       {(log.trx_number || log.cashier_name) && (
