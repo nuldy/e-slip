@@ -57,3 +57,22 @@ export function isE1Item(item) {
 export function isReturnSlip(slip) {
   return Boolean(slip.ref_slip_number)
 }
+
+const CHANGE_SOURCE_LABELS = {
+  SALES_APP: "Sales",
+  POS: "Kasir",
+  SYSTEM_JOB: "Sistem",
+}
+
+export function getChangeSourceLabel(changeSource) {
+  return CHANGE_SOURCE_LABELS[changeSource] || changeSource
+}
+
+export function getStatusLogActor(log) {
+  return log.changed_by_name ? `${log.changed_by_name} (${log.changed_by})` : log.changed_by
+}
+
+// Retur barang tidak mengubah status slip asal, jadi entrinya tercatat Paid -> Paid
+export function isReturnLog(log) {
+  return log.previous_status === "Paid" && log.new_status === "Paid"
+}
