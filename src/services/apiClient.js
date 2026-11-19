@@ -3,6 +3,7 @@ import { getToken } from "@/services/tokenStorage"
 const API_BASE_URL = import.meta.env.VITE_API_URL || "/api/eslip/v1"
 
 let unauthorizedHandler = null
+let storeRequiredHandler = null
 
 export class ApiError extends Error {
   constructor(message, { status, code, cause } = {}) {
@@ -15,6 +16,11 @@ export class ApiError extends Error {
 
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler
+}
+
+// Dipanggil saat backend menolak request karena akun multi-toko belum memilih toko
+export function setStoreRequiredHandler(handler) {
+  storeRequiredHandler = handler
 }
 
 function buildUrl(path, query) {
@@ -54,6 +60,9 @@ export async function apiRequest(path, { method = "GET", body, query, auth = tru
   if (!response.ok || !result?.success) {
     if (response.status === 401 && auth && unauthorizedHandler) {
       unauthorizedHandler()
+    }
+    if (result?.code === "STORE_NOT_SELECTED" && storeRequiredHandler) {
+      storeRequiredHandler()
     }
     throw new ApiError(result?.message || `Request gagal (${response.status})`, {
       status: response.status,

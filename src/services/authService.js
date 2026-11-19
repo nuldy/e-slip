@@ -16,6 +16,14 @@ export async function getProfile() {
   return data.user
 }
 
+export async function selectStore(storeCode) {
+  const data = await apiRequest("/auth/store", {
+    method: "POST",
+    body: { store_code: storeCode },
+  })
+  return data.user
+}
+
 export function hasSession() {
   return Boolean(getToken())
 }

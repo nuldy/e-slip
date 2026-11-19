@@ -119,6 +119,7 @@ export function SlipDetailPage() {
 
   const indentItems = slip?.items.filter((item) => item.is_indent) ?? []
   const returnSlip = Boolean(slip) && isReturnSlip(slip)
+  const hasE1Items = slip?.items.some(isE1Item) ?? false
 
   return (
     <div className="w-full space-y-6">
@@ -236,7 +237,7 @@ export function SlipDetailPage() {
                   <TableHead className="px-6">Nama Produk</TableHead>
                   <TableHead className="px-6 text-right">Qty</TableHead>
                   <TableHead className="px-6 text-right">{returnSlip ? "Harga Retur" : "NSP/PSP"}</TableHead>
-                  <TableHead className="px-6 text-right">Diskon E1</TableHead>
+                  {hasE1Items && <TableHead className="px-6 text-right">Diskon E1</TableHead>}
                   <TableHead className="px-6 text-right">Subtotal</TableHead>
                 </TableRow>
               </TableHeader>
@@ -271,16 +272,18 @@ export function SlipDetailPage() {
                     </TableCell>
                     <TableCell className="px-6 text-right">{item.quantity}</TableCell>
                     <TableCell className="px-6 text-right">{formatRupiah(item.e1_base_price ?? item.effective_price)}</TableCell>
-                    <TableCell className="px-6 text-right">
-                      {isE1Item(item) ? `−${formatRupiah(getE1DiscountTotal(item))}` : "-"}
-                    </TableCell>
+                    {hasE1Items && (
+                      <TableCell className="px-6 text-right">
+                        {isE1Item(item) ? `−${formatRupiah(getE1DiscountTotal(item))}` : "-"}
+                      </TableCell>
+                    )}
                     <TableCell className="px-6 text-right font-semibold">{formatRupiah(item.subtotal)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={5} className="px-6 text-right font-semibold">
+                  <TableCell colSpan={hasE1Items ? 5 : 4} className="px-6 text-right font-semibold">
                     {returnSlip ? "Total Retur" : "Total Belanja"}
                   </TableCell>
                   <TableCell className="px-6 text-right font-bold">{formatRupiah(slip.total_estimated)}</TableCell>
