@@ -16,6 +16,7 @@ export function App() {
           <Route path="/slips" element={<SlipListPage />} />
           <Route path="/slips/new" element={<SlipFormPage />} />
           <Route path="/slips/:slipNumber" element={<SlipDetailPage />} />
+          <Route path="/fresh/slips" element={<SlipListPage />} />
         </Route>
       </Route>
 

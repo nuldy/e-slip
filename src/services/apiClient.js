@@ -1,4 +1,4 @@
-import { getToken } from "@/services/tokenStorage"
+import { getActiveStore, getToken } from "@/services/tokenStorage"
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "/api/eslip/v1"
 
@@ -33,7 +33,13 @@ export async function apiRequest(path, { method = "GET", body, query, auth = tru
   if (body !== undefined) headers["Content-Type"] = "application/json"
 
   const token = auth ? getToken() : null
-  if (token) headers.Authorization = `Bearer ${token}`
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+    const activeStore = getActiveStore()
+    if (activeStore) {
+      headers["X-Store-Code"] = activeStore
+    }
+  }
 
   let response
   try {

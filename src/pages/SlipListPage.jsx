@@ -28,7 +28,7 @@ const headClass = "py-4 px-6 text-xs font-semibold uppercase tracking-wider text
 
 // Filter disimpan di query string URL agar tetap ada saat kembali dari halaman detail
 export function SlipListPage() {
-  const { user } = useAuth()
+  const { user, activeStore } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -40,7 +40,7 @@ export function SlipListPage() {
   const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState({ key: null, data: null, error: null })
 
-  const requestKey = `${page}|${status}|${search}|${reloadCount}`
+  const requestKey = `${page}|${status}|${search}|${activeStore || ""}|${reloadCount}`
   const loading = result.key !== requestKey
 
   useEffect(() => {

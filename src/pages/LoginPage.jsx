@@ -13,10 +13,12 @@ import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/useAuth"
 
 export function LoginPage() {
-  const { status, login } = useAuth()
+  const { status, user, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from?.pathname || "/slips"
+
+  const getDivisionPath = (u) => (u?.division === "FRESH" ? "/fresh/slips" : "/slips")
+  const redirectTo = location.state?.from?.pathname || getDivisionPath(user)
 
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
@@ -33,8 +35,9 @@ export function LoginPage() {
     setSubmitting(true)
 
     try {
-      await login(username, password)
-      navigate(redirectTo, { replace: true })
+      const loggedUser = await login(username, password)
+      const targetPath = location.state?.from?.pathname || getDivisionPath(loggedUser)
+      navigate(targetPath, { replace: true })
     } catch (err) {
       setError(err.message || "Login gagal")
       setSubmitting(false)
