@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AuthContext } from "@/context/authContext"
 import * as authService from "@/services/authService"
-import { setStoreRequiredHandler, setUnauthorizedHandler } from "@/services/apiClient"
+import { setUnauthorizedHandler } from "@/services/apiClient"
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(() => ({
@@ -19,29 +19,15 @@ export function AuthProvider({ children }) {
     setSession((prev) => (prev.status === "anonymous" ? prev : { status: "anonymous", user: null, sessionExpired: true }))
   }, [])
 
-  // Toko aktif dikosongkan agar guard route mengarahkan user ke halaman Pilih Toko
-  const requireStoreSelection = useCallback(() => {
-    setSession((prev) => (prev.user ? { ...prev, user: { ...prev.user, store_code: null } } : prev))
-  }, [])
-
   const login = useCallback(async (username, password) => {
     const user = await authService.login(username, password)
     setSession({ status: "authenticated", user })
   }, [])
 
-  const selectStore = useCallback(async (storeCode) => {
-    const user = await authService.selectStore(storeCode)
-    setSession({ status: "authenticated", user })
-  }, [])
-
   useEffect(() => {
     setUnauthorizedHandler(expireSession)
-    setStoreRequiredHandler(requireStoreSelection)
-    return () => {
-      setUnauthorizedHandler(null)
-      setStoreRequiredHandler(null)
-    }
-  }, [expireSession, requireStoreSelection])
+    return () => setUnauthorizedHandler(null)
+  }, [expireSession])
 
   useEffect(() => {
     if (!authService.hasSession()) return
@@ -62,7 +48,7 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  const value = useMemo(() => ({ ...session, login, logout, selectStore }), [session, login, logout, selectStore])
+  const value = useMemo(() => ({ ...session, login, logout }), [session, login, logout])
 
   return <AuthContext value={value}>{children}</AuthContext>
 }
