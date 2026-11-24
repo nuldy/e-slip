@@ -22,9 +22,10 @@ import {
 } from "@/components/ui/breadcrumb"
 import { ItemPicker } from "@/components/slip/ItemPicker"
 import { DeliveryItemSelect } from "@/components/slip/DeliveryItemSelect"
-import { E1PromoToggle } from "@/components/slip/E1PromoToggle"
+// E1 nonaktif sementara (revisi 2026-11-19)
+// import { E1PromoToggle } from "@/components/slip/E1PromoToggle"
 import { IndentSupplierFields } from "@/components/slip/IndentSupplierFields"
-import { InsuranceItemRow } from "@/components/slip/InsuranceItemRow"
+import { InsuranceItemRow, InsuranceRemovedRow } from "@/components/slip/InsuranceItemRow"
 import { useDeliveryItems } from "@/hooks/useDeliveryItems"
 import { useInsuranceTiers } from "@/hooks/useInsuranceTiers"
 import { cn } from "@/lib/utils"
@@ -39,8 +40,8 @@ import {
   keepAutoIndentItem,
   removeIndentItem,
 } from "@/utils/indent"
-import { getInsuranceLines } from "@/utils/insurance"
-import { CalendarClock, FileText, Store, Trash2, Truck } from "lucide-react"
+import { getInsuranceLines, getInsurancePayload } from "@/utils/insurance"
+import { CalendarClock, FileText, Trash2, Truck } from "lucide-react"
 
 // Perkiraan subtotal untuk tampilan; nilai final dihitung ulang oleh backend
 function estimateSubtotal(item) {
@@ -53,21 +54,15 @@ function isValidQuantity(quantity) {
   return Number.isInteger(number) && number > 0
 }
 
-// Cara customer menerima barang; hanya satu yang bisa dicentang
-const FULFILLMENT_OPTIONS = [
-  { value: "delivery", label: "Delivery", description: "Barang dikirim ke alamat customer", icon: Truck },
-  { value: "pickup", label: "Pickup", description: "Customer mengambil barang di toko", icon: Store },
-]
-
-function getMissingRequirements({ customerName, fulfillment, address, deliveryItemRequired, deliveryItem, items, insurancePending, indentEntries, today }) {
+// Urutan mengikuti langkah form: customer, item, lalu SPO (pengiriman) dan indent
+function getMissingRequirements({ customerName, isDelivery, address, deliveryItemRequired, deliveryItem, items, insurancePending, indentEntries, today }) {
   const missing = []
   if (!customerName.trim()) missing.push("nama customer")
-  if (!fulfillment) missing.push("pilihan Delivery atau Pickup")
-  if (fulfillment === "delivery" && !address.trim()) missing.push("alamat kirim")
-  if (deliveryItemRequired && !deliveryItem) missing.push("ongkos kirim")
   if (items.length === 0) missing.push("minimal 1 item")
   if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty item berupa bilangan bulat minimal 1")
   if (insurancePending) missing.push("data asuransi")
+  if (isDelivery && !address.trim()) missing.push("alamat kirim")
+  if (deliveryItemRequired && !deliveryItem) missing.push("ongkos kirim")
   missing.push(...getIndentMissingRequirements(indentEntries, today))
   return missing
 }
@@ -121,7 +116,6 @@ export function SlipFormPage() {
 
   const [customerName, setCustomerName] = useState("")
   const [phoneNumber, setPhoneNumber] = useState("")
-  const [fulfillment, setFulfillment] = useState(null)
   const [address, setAddress] = useState("")
   const [deliveryItemSku, setDeliveryItemSku] = useState("")
   const [hasSpo, setHasSpo] = useState(false)
@@ -131,7 +125,7 @@ export function SlipFormPage() {
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
-  const isDelivery = fulfillment === "delivery"
+  const isDelivery = hasSpo
   const deliveryOptions = useDeliveryItems(isDelivery)
   const deliveryItem = isDelivery ? deliveryOptions.items.find((item) => item.sku === deliveryItemSku) ?? null : null
   const hasNoDeliveryItems = !deliveryOptions.loading && !deliveryOptions.error && deliveryOptions.items.length === 0
@@ -140,9 +134,10 @@ export function SlipFormPage() {
   const slipItems = deliveryLine ? [...items, deliveryLine] : items
   const pricedItems = items.map(withE1Price)
 
-  // Baris asuransi hanya pratinjau dan tidak ikut payload; backend yang menambahkannya saat E-Slip disimpan
+  // Baris asuransi hanya pratinjau dan tidak ikut payload; backend yang menambahkannya saat E-Slip disimpan, kecuali yang dihapus sales
   const insuranceTiers = useInsuranceTiers(items.length > 0)
   const insuranceLines = getInsuranceLines(pricedItems, insuranceTiers.tiers)
+  const insuredLines = items.filter((item) => !item.skip_insurance && insuranceLines.has(item.sku)).map((item) => insuranceLines.get(item.sku))
   const insurancePending = items.length > 0 && (insuranceTiers.loading || Boolean(insuranceTiers.error))
 
   const today = toDateInputValue(new Date())
@@ -152,12 +147,12 @@ export function SlipFormPage() {
   const itemsSubtotal = items.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
   const e1Discount = itemsSubtotal - pricedItems.reduce((sum, item) => sum + estimateSubtotal(item), 0)
-  const insuranceSubtotal = [...insuranceLines.values()].reduce((sum, line) => sum + estimateSubtotal(line), 0)
+  const insuranceSubtotal = insuredLines.reduce((sum, line) => sum + estimateSubtotal(line), 0)
   const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0) - e1Discount + insuranceSubtotal
   const selectedQuantities = Object.fromEntries(items.map((item) => [item.sku, Number(item.quantity) || 0]))
   const missingRequirements = getMissingRequirements({
     customerName,
-    fulfillment,
+    isDelivery,
     address,
     deliveryItemRequired,
     deliveryItem,
@@ -186,8 +181,13 @@ export function SlipFormPage() {
     setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, quantity } : item)))
   }
 
-  function toggleE1(sku, useE1) {
-    setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, use_e1: useE1 } : item)))
+  // E1 nonaktif sementara (revisi 2026-11-19)
+  // function toggleE1(sku, useE1) {
+  //   setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, use_e1: useE1 } : item)))
+  // }
+
+  function toggleInsurance(sku, skip) {
+    setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, skip_insurance: skip } : item)))
   }
 
   function removeItem(sku) {
@@ -227,6 +227,7 @@ export function SlipFormPage() {
           discount_price: item.discount_price,
           ...getIndentPayload(indentEntries, item.sku),
           ...getE1Payload(item),
+          ...getInsurancePayload(item),
         })),
       })
       navigate(`/slips/${created.slip_number}`, { replace: true })
@@ -331,6 +332,7 @@ export function SlipFormPage() {
                                   Indent
                                 </Badge>
                               )}
+                              {/* E1 nonaktif sementara (revisi 2026-11-19)
                               {Boolean(item.e1_percent_discount) && (
                                 <E1PromoToggle
                                   id={`e1-${item.sku}`}
@@ -338,7 +340,7 @@ export function SlipFormPage() {
                                   checked={Boolean(item.use_e1)}
                                   onCheckedChange={(checked) => toggleE1(item.sku, checked)}
                                 />
-                              )}
+                              )} */}
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
@@ -387,12 +389,20 @@ export function SlipFormPage() {
                             </Button>
                           </td>
                         </tr>
-                        {insuranceLines.has(item.sku) && (
-                          <InsuranceItemRow
-                            line={insuranceLines.get(item.sku)}
-                            subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
-                          />
-                        )}
+                        {insuranceLines.has(item.sku) &&
+                          (item.skip_insurance ? (
+                            <InsuranceRemovedRow
+                              insuredItemName={item.item_name}
+                              onRestore={() => toggleInsurance(item.sku, false)}
+                            />
+                          ) : (
+                            <InsuranceItemRow
+                              line={insuranceLines.get(item.sku)}
+                              subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
+                              insuredItemName={item.item_name}
+                              onRemove={() => toggleInsurance(item.sku, true)}
+                            />
+                          ))}
                       </Fragment>
                     ))
                   )}
@@ -445,53 +455,11 @@ export function SlipFormPage() {
             )}
           </FormSection>
 
-          <FormSection step={3} title="Pengiriman" description="Pilih cara customer menerima barang.">
-            <div role="group" aria-label="Pengiriman" className="grid gap-3 sm:grid-cols-2">
-              {FULFILLMENT_OPTIONS.map((option) => (
-                <ChoiceCard
-                  key={option.value}
-                  id={option.value}
-                  checked={fulfillment === option.value}
-                  onCheckedChange={(checked) => setFulfillment(checked ? option.value : null)}
-                  icon={option.icon}
-                  title={option.label}
-                  description={option.description}
-                />
-              ))}
-            </div>
-
-            {isDelivery && (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="address">Alamat kirim</Label>
-                  <Input
-                    id="address"
-                    type="text"
-                    placeholder="Alamat lengkap"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="deliveryItem">Ongkos kirim</Label>
-                  <DeliveryItemSelect
-                    id="deliveryItem"
-                    items={deliveryOptions.items}
-                    loading={deliveryOptions.loading}
-                    error={deliveryOptions.error}
-                    onRetry={deliveryOptions.reload}
-                    value={deliveryItem?.sku ?? ""}
-                    onChange={setDeliveryItemSku}
-                    required={deliveryItemRequired}
-                  />
-                </div>
-              </div>
-            )}
-          </FormSection>
-
-          <FormSection step={4} title="Opsi Tambahan" description="Centang bila berlaku untuk pesanan ini.">
+          <FormSection
+            step={3}
+            title="Opsi Tambahan"
+            description="Centang bila berlaku. Tanpa SPO, barang diambil customer di toko (Pickup)."
+          >
             <div className="grid gap-3 sm:grid-cols-2">
               <ChoiceCard
                 id="hasSpo"
@@ -499,7 +467,7 @@ export function SlipFormPage() {
                 onCheckedChange={setHasSpo}
                 icon={FileText}
                 title="Ada SPO"
-                description="Nomor SPO divalidasi di halaman detail setelah disimpan. Barcode terbit setelah SPO valid."
+                description="Barang dikirim ke alamat customer. Nomor SPO divalidasi di halaman detail; barcode terbit setelah SPO valid."
               />
               <ChoiceCard
                 id="isIndent"
@@ -510,6 +478,43 @@ export function SlipFormPage() {
                 description="Stok di toko hanya unit display, barang dipesan ke supplier."
               />
             </div>
+
+            {isDelivery && (
+              <div role="group" aria-label="Pengiriman ke customer" className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Truck className="size-4 text-primary" />
+                  Pengiriman ke customer
+                </p>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="address">Alamat kirim</Label>
+                    <Input
+                      id="address"
+                      type="text"
+                      placeholder="Alamat lengkap"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      required
+                      className="bg-card"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="deliveryItem">Ongkos kirim</Label>
+                    <DeliveryItemSelect
+                      id="deliveryItem"
+                      items={deliveryOptions.items}
+                      loading={deliveryOptions.loading}
+                      error={deliveryOptions.error}
+                      onRetry={deliveryOptions.reload}
+                      value={deliveryItem?.sku ?? ""}
+                      onChange={setDeliveryItemSku}
+                      required={deliveryItemRequired}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {isIndent && (
               <IndentSupplierFields
@@ -532,6 +537,10 @@ export function SlipFormPage() {
             <CardContent className="flex flex-col gap-4">
               <dl className="flex flex-col gap-2 text-sm">
                 <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">Pengiriman</dt>
+                  <dd className="font-medium text-foreground">{isDelivery ? "Delivery" : "Pickup"}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">
                     Item ({items.length} item · {totalQuantity} pcs)
                   </dt>
@@ -543,7 +552,7 @@ export function SlipFormPage() {
                     <dd className="font-medium text-foreground">−{formatRupiah(e1Discount)}</dd>
                   </div>
                 )}
-                {insuranceLines.size > 0 && (
+                {insuredLines.length > 0 && (
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-muted-foreground">Asuransi</dt>
                     <dd className="font-medium text-foreground">{formatRupiah(insuranceSubtotal)}</dd>
