@@ -69,7 +69,8 @@ export function getChangeSourceLabel(changeSource) {
 }
 
 export function getStatusLogActor(log) {
-  return log.changed_by_name ? `${log.changed_by_name} (${log.changed_by})` : log.changed_by
+  if (log.changed_by_name) return `${log.changed_by_name} (${log.changed_by})`
+  return log.cashier_name || log.changed_by
 }
 
 // Retur barang tidak mengubah status slip asal, jadi entrinya tercatat Paid -> Paid

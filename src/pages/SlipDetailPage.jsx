@@ -374,7 +374,7 @@ export function SlipDetailPage() {
                             <span>
                               Kasir:{" "}
                               <span className="font-medium text-foreground">
-                                {log.cashier_name}
+                                {log.changed_by}
                               </span>
                             </span>
                           )}

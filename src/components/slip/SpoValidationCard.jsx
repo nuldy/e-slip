@@ -48,6 +48,7 @@ export function SpoValidationCard({ slip, onConfirmed }) {
         <div className="sm:w-96">
           <SpoLookup
             spoNumber={spoNumber}
+            storeCode={slip.store_code}
             onSpoNumberChange={(value) => {
               setSpoNumber(value)
               setError("")

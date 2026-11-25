@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -28,7 +28,7 @@ const headClass = "py-4 px-6 text-xs font-semibold uppercase tracking-wider text
 
 // Filter disimpan di query string URL agar tetap ada saat kembali dari halaman detail
 export function SlipListPage() {
-  const { user } = useAuth()
+  const { user, activeStore } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -39,8 +39,9 @@ export function SlipListPage() {
   const [searchInput, setSearchInput] = useState(search)
   const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState({ key: null, data: null, error: null })
+  const listedStoreRef = useRef(activeStore)
 
-  const requestKey = `${page}|${status}|${search}|${reloadCount}`
+  const requestKey = `${page}|${status}|${search}|${activeStore || ""}|${reloadCount}`
   const loading = result.key !== requestKey
 
   useEffect(() => {
@@ -56,6 +57,17 @@ export function SlipListPage() {
       active = false
     }
   }, [requestKey, page, status, search])
+
+  // Ganti toko kembali ke halaman 1 (filter tetap); saat kembali dari detail halaman tidak di-reset karena tokonya sama
+  useEffect(() => {
+    if (listedStoreRef.current === activeStore) return
+    listedStoreRef.current = activeStore
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete("page")
+      return next
+    }, { replace: true })
+  }, [activeStore, setSearchParams])
 
   function updateParams(changes) {
     const next = new URLSearchParams(searchParams)
