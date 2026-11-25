@@ -11,14 +11,14 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/useAuth"
+import { getHomePath } from "@/utils/user"
 
 export function LoginPage() {
   const { status, user, login, sessionExpired } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
-  const getDivisionPath = (u) => (u?.division === "FRESH" ? "/fresh/slips" : "/slips")
-  const redirectTo = location.state?.from?.pathname || getDivisionPath(user)
+  const redirectTo = location.state?.from?.pathname || getHomePath(user)
 
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
@@ -36,7 +36,7 @@ export function LoginPage() {
 
     try {
       const loggedUser = await login(username, password)
-      const targetPath = location.state?.from?.pathname || getDivisionPath(loggedUser)
+      const targetPath = location.state?.from?.pathname || getHomePath(loggedUser)
       navigate(targetPath, { replace: true })
     } catch (err) {
       setError(err.message || "Login gagal")

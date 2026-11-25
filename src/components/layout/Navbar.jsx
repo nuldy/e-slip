@@ -1,18 +1,58 @@
-import { Link } from "react-router"
+import { useState } from "react"
+import { Link, useMatch, useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { Badge, badgeVariants } from "@/components/ui/badge"
+import { ChangeStoreDialog } from "@/components/layout/ChangeStoreDialog"
 import { useAuth } from "@/hooks/useAuth"
-import { FileText, LogOut, Store, User } from "lucide-react"
+import { cn } from "@/lib/utils"
+import { getHomePath, getUserStores } from "@/utils/user"
+import { ArrowLeftRight, FileText, LogOut, Store, User } from "lucide-react"
+
+// Akun multi-toko berpindah toko lewat badge toko; akun satu toko hanya melihat tokonya
+function StoreBadge({ storeCode, switchable, onSwitch }) {
+  if (switchable) {
+    return (
+      <Link
+        to="/pilih-toko"
+        onClick={onSwitch}
+        title="Ganti toko"
+        aria-label={`Ganti toko, toko aktif ${storeCode}`}
+        className={cn(badgeVariants({ variant: "secondary" }), "gap-1 font-normal text-xs")}
+      >
+        <Store className="size-3" />
+        {storeCode}
+        <ArrowLeftRight className="size-3" />
+      </Link>
+    )
+  }
+
+  return (
+    <Badge variant="secondary" className="gap-1 font-normal text-xs">
+      <Store className="size-3" />
+      {storeCode}
+    </Badge>
+  )
+}
 
 export function Navbar() {
-  const { user, activeStore, setActiveStore, logout } = useAuth()
+  const { user, activeStore, logout } = useAuth()
+  const navigate = useNavigate()
+  const isCreatingSlip = Boolean(useMatch("/slips/new"))
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const stores = Array.isArray(user?.stores) && user.stores.length > 0
-    ? user.stores
-    : (user?.store_code ? [user.store_code] : [])
-  const hasMultipleStores = stores.length > 1
+  const homePath = getHomePath(user)
 
-  const homePath = user?.division === "FRESH" ? "/fresh/slips" : "/slips"
+  // Isian form E-Slip hilang saat pindah ke halaman Ganti Toko, jadi dari form perlu konfirmasi dulu
+  function handleSwitchStore(e) {
+    if (!isCreatingSlip) return
+    e.preventDefault()
+    setConfirmOpen(true)
+  }
+
+  function confirmSwitchStore() {
+    setConfirmOpen(false)
+    navigate("/pilih-toko")
+  }
 
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-card shadow-xs">
@@ -35,30 +75,12 @@ export function Navbar() {
             </Badge>
           )}
 
-          {/* Store Selector (jika multi-store) atau Store Badge (jika single-store) */}
-          {hasMultipleStores ? (
-            <div className="flex items-center gap-1.5 rounded-md border border-input bg-background/80 px-2.5 py-1 shadow-2xs hover:bg-accent transition-colors">
-              <Store className="size-3.5 text-muted-foreground shrink-0" />
-              <select
-                aria-label="Pilih Toko Aktif"
-                value={activeStore || user?.store_code || ""}
-                onChange={(e) => setActiveStore(e.target.value)}
-                className="bg-transparent font-medium text-xs text-foreground focus:outline-none cursor-pointer pr-1"
-              >
-                {stores.map((s) => (
-                  <option key={s} value={s} className="bg-popover text-popover-foreground">
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            (activeStore || user?.store_code) && (
-              <Badge variant="secondary" className="gap-1 font-normal text-xs">
-                <Store className="size-3" />
-                {activeStore || user.store_code}
-              </Badge>
-            )
+          {activeStore && (
+            <StoreBadge
+              storeCode={activeStore}
+              switchable={getUserStores(user).length > 1}
+              onSwitch={handleSwitchStore}
+            />
           )}
         </div>
 
@@ -81,6 +103,8 @@ export function Navbar() {
           </Button>
         </div>
       </div>
+
+      <ChangeStoreDialog open={confirmOpen} onOpenChange={setConfirmOpen} onConfirm={confirmSwitchStore} />
     </header>
   )
 }

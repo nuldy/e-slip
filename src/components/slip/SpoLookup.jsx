@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { getSpo } from "@/services/spoService"
 import { Loader2, Search } from "lucide-react"
 
-export function SpoLookup({ spoNumber, onSpoNumberChange, onSpoChange }) {
+export function SpoLookup({ spoNumber, storeCode, onSpoNumberChange, onSpoChange }) {
   const latestRequest = useRef(0)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState("")
@@ -31,7 +31,7 @@ export function SpoLookup({ spoNumber, onSpoNumberChange, onSpoChange }) {
     onSpoChange(null)
 
     try {
-      const spo = await getSpo(number)
+      const spo = await getSpo(number, storeCode)
       if (isLatest()) onSpoChange(spo)
     } catch (err) {
       if (isLatest()) setError(err.message || "Gagal mencari SPO")

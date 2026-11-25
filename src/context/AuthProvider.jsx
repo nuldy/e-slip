@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AuthContext } from "@/context/authContext"
 import * as authService from "@/services/authService"
-import { setUnauthorizedHandler } from "@/services/apiClient"
+import { setStoreAccessDeniedHandler, setUnauthorizedHandler } from "@/services/apiClient"
 import { getActiveStore, setActiveStore as setStoredActiveStore } from "@/services/tokenStorage"
+import { getUserStores, isSameStore } from "@/utils/user"
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(() => ({
@@ -10,56 +11,75 @@ export function AuthProvider({ children }) {
     user: null,
   }))
   const [activeStore, setActiveStoreState] = useState(() => getActiveStore())
+  const [storeNotice, setStoreNotice] = useState(null)
 
+  // Toko tersimpan dipakai lagi bila masih berlaku; bila tidak, akun multi-toko memilih ulang di halaman Pilih Toko
   const syncActiveStore = useCallback((user) => {
-    if (!user) {
-      setActiveStoreState(null)
-      setStoredActiveStore(null)
-      return
-    }
-
-    const userStores = Array.isArray(user.stores) && user.stores.length > 0
-      ? user.stores
-      : (user.store_code ? [user.store_code] : [])
-
+    const stores = getUserStores(user)
     const saved = getActiveStore()
-    const matched = userStores.find(
-      (s) => s.toUpperCase() === saved?.toUpperCase() ||
-             s.replace(/^STORE-/i, '').toUpperCase() === saved?.replace(/^STORE-/i, '').toUpperCase()
-    )
-    const selected = matched || user.store_code || userStores[0] || null
+    const matched = stores.find((store) => isSameStore(store, saved))
+    const selected = matched || (stores.length === 1 ? stores[0] : null)
 
     setActiveStoreState(selected)
     setStoredActiveStore(selected)
+    setStoreNotice(saved && !matched ? { revokedStore: saved, activeStore: selected } : null)
   }, [])
 
   const changeActiveStore = useCallback((storeCode) => {
     setActiveStoreState(storeCode)
     setStoredActiveStore(storeCode)
+    setStoreNotice(null)
   }, [])
+
+  const dismissStoreNotice = useCallback(() => setStoreNotice(null), [])
 
   const logout = useCallback(() => {
     authService.logout()
+    setStoredActiveStore(null)
     setActiveStoreState(null)
+    setStoreNotice(null)
     setSession({ status: "anonymous", user: null })
   }, [])
+
+  // Toko aktif dicabut di tengah sesi: muat ulang daftar toko agar syncActiveStore memindahkan ke toko yang masih berlaku
+  const recoverStoreAccess = useCallback((rejectedStore) => {
+    if (rejectedStore !== getActiveStore()) return
+    authService
+      .getProfile()
+      .then((user) => {
+        syncActiveStore(user)
+        setSession((prev) => (prev.status === "authenticated" ? { ...prev, user } : prev))
+      })
+      .catch(() => {})
+  }, [syncActiveStore])
 
   const expireSession = useCallback(() => {
     authService.clearSession()
     setSession((prev) => (prev.status === "anonymous" ? prev : { status: "anonymous", user: null, sessionExpired: true }))
   }, [])
 
+  // Setiap login, akun multi-toko memilih toko dulu di halaman Pilih Toko; akun satu toko langsung memakai tokonya
   const login = useCallback(async (username, password) => {
     const user = await authService.login(username, password)
-    syncActiveStore(user)
+    const stores = getUserStores(user)
+    const store = stores.length === 1 ? stores[0] : null
+
+    setActiveStoreState(store)
+    setStoredActiveStore(store)
+    setStoreNotice(null)
     setSession({ status: "authenticated", user })
     return user
-  }, [syncActiveStore])
+  }, [])
 
   useEffect(() => {
     setUnauthorizedHandler(expireSession)
     return () => setUnauthorizedHandler(null)
   }, [expireSession])
+
+  useEffect(() => {
+    setStoreAccessDeniedHandler(recoverStoreAccess)
+    return () => setStoreAccessDeniedHandler(null)
+  }, [recoverStoreAccess])
 
   useEffect(() => {
     if (!authService.hasSession()) return
@@ -91,10 +111,12 @@ export function AuthProvider({ children }) {
       ...session,
       activeStore,
       setActiveStore: changeActiveStore,
+      storeNotice,
+      dismissStoreNotice,
       login,
       logout,
     }),
-    [session, activeStore, changeActiveStore, login, logout]
+    [session, activeStore, changeActiveStore, storeNotice, dismissStoreNotice, login, logout]
   )
 
   return <AuthContext value={value}>{children}</AuthContext>
