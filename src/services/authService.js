@@ -21,5 +21,10 @@ export function hasSession() {
 }
 
 export function logout() {
+  apiRequest("/auth/logout", { method: "POST" }).catch(() => {})
+  clearToken()
+}
+
+export function clearSession() {
   clearToken()
 }

@@ -44,6 +44,11 @@ export function AuthProvider({ children }) {
     setSession({ status: "anonymous", user: null })
   }, [])
 
+  const expireSession = useCallback(() => {
+    authService.clearSession()
+    setSession((prev) => (prev.status === "anonymous" ? prev : { status: "anonymous", user: null, sessionExpired: true }))
+  }, [])
+
   const login = useCallback(async (username, password) => {
     const user = await authService.login(username, password)
     syncActiveStore(user)
@@ -52,9 +57,9 @@ export function AuthProvider({ children }) {
   }, [syncActiveStore])
 
   useEffect(() => {
-    setUnauthorizedHandler(logout)
+    setUnauthorizedHandler(expireSession)
     return () => setUnauthorizedHandler(null)
-  }, [logout])
+  }, [expireSession])
 
   useEffect(() => {
     if (!authService.hasSession()) return
@@ -72,7 +77,7 @@ export function AuthProvider({ children }) {
         // 401 sudah ditangani unauthorized handler; error lain (mis. server mati) → minta login ulang
         if (active) {
           setActiveStoreState(null)
-          setSession({ status: "anonymous", user: null })
+          setSession((prev) => (prev.status === "anonymous" ? prev : { status: "anonymous", user: null }))
         }
       })
 

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/useAuth"
 
 export function LoginPage() {
-  const { status, user, login } = useAuth()
+  const { status, user, login, sessionExpired } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -72,6 +72,12 @@ export function LoginPage() {
             {error && (
               <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
                 {error}
+              </p>
+            )}
+
+            {sessionExpired && !error && (
+              <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-800">
+                Sesi Anda telah berakhir. Silakan login kembali.
               </p>
             )}
 
