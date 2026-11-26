@@ -11,12 +11,14 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/useAuth"
+import { getHomePath } from "@/utils/user"
 
 export function LoginPage() {
-  const { status, login } = useAuth()
+  const { status, user, login, sessionExpired } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from?.pathname || "/slips"
+
+  const redirectTo = location.state?.from?.pathname || getHomePath(user)
 
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
@@ -33,8 +35,9 @@ export function LoginPage() {
     setSubmitting(true)
 
     try {
-      await login(username, password)
-      navigate(redirectTo, { replace: true })
+      const loggedUser = await login(username, password)
+      const targetPath = location.state?.from?.pathname || getHomePath(loggedUser)
+      navigate(targetPath, { replace: true })
     } catch (err) {
       setError(err.message || "Login gagal")
       setSubmitting(false)
@@ -69,6 +72,12 @@ export function LoginPage() {
             {error && (
               <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
                 {error}
+              </p>
+            )}
+
+            {sessionExpired && !error && (
+              <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-800">
+                Sesi Anda telah berakhir. Silakan login kembali.
               </p>
             )}
 

@@ -1,8 +1,9 @@
-import { getToken } from "@/services/tokenStorage"
+import { getActiveStore, getToken } from "@/services/tokenStorage"
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "/api/eslip/v1"
 
 let unauthorizedHandler = null
+let storeAccessDeniedHandler = null
 
 export class ApiError extends Error {
   constructor(message, { status, code, cause } = {}) {
@@ -17,6 +18,10 @@ export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler
 }
 
+export function setStoreAccessDeniedHandler(handler) {
+  storeAccessDeniedHandler = handler
+}
+
 function buildUrl(path, query) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query || {})) {
@@ -28,12 +33,18 @@ function buildUrl(path, query) {
   return `${API_BASE_URL}${path}${queryString ? `?${queryString}` : ""}`
 }
 
-export async function apiRequest(path, { method = "GET", body, query, auth = true } = {}) {
+export async function apiRequest(path, { method = "GET", body, query, auth = true, storeCode } = {}) {
   const headers = {}
   if (body !== undefined) headers["Content-Type"] = "application/json"
 
   const token = auth ? getToken() : null
-  if (token) headers.Authorization = `Bearer ${token}`
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+    const activeStore = storeCode || getActiveStore()
+    if (activeStore) {
+      headers["X-Store-Code"] = activeStore
+    }
+  }
 
   let response
   try {
@@ -54,6 +65,9 @@ export async function apiRequest(path, { method = "GET", body, query, auth = tru
   if (!response.ok || !result?.success) {
     if (response.status === 401 && auth && unauthorizedHandler) {
       unauthorizedHandler()
+    }
+    if (result?.code === "STORE_ACCESS_DENIED" && storeAccessDeniedHandler) {
+      storeAccessDeniedHandler(headers["X-Store-Code"])
     }
     throw new ApiError(result?.message || `Request gagal (${response.status})`, {
       status: response.status,

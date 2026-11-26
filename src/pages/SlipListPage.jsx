@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 import { Card } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -15,9 +16,10 @@ import { LoadingState } from "@/components/common/LoadingState"
 import { ErrorState } from "@/components/common/ErrorState"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { useAuth } from "@/hooks/useAuth"
+import { cn } from "@/lib/utils"
 import { getSlips } from "@/services/slipService"
 import { formatDateTime, formatRupiah } from "@/utils/formatters"
-import { SLIP_STATUSES } from "@/utils/slip"
+import { SLIP_STATUSES, isReturnSlip } from "@/utils/slip"
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, Search } from "lucide-react"
 
 const PAGE_SIZE = 10
@@ -26,7 +28,7 @@ const headClass = "py-4 px-6 text-xs font-semibold uppercase tracking-wider text
 
 // Filter disimpan di query string URL agar tetap ada saat kembali dari halaman detail
 export function SlipListPage() {
-  const { user } = useAuth()
+  const { user, activeStore } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -37,8 +39,9 @@ export function SlipListPage() {
   const [searchInput, setSearchInput] = useState(search)
   const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState({ key: null, data: null, error: null })
+  const listedStoreRef = useRef(activeStore)
 
-  const requestKey = `${page}|${status}|${search}|${reloadCount}`
+  const requestKey = `${page}|${status}|${search}|${activeStore || ""}|${reloadCount}`
   const loading = result.key !== requestKey
 
   useEffect(() => {
@@ -54,6 +57,17 @@ export function SlipListPage() {
       active = false
     }
   }, [requestKey, page, status, search])
+
+  // Ganti toko kembali ke halaman 1 (filter tetap); saat kembali dari detail halaman tidak di-reset karena tokonya sama
+  useEffect(() => {
+    if (listedStoreRef.current === activeStore) return
+    listedStoreRef.current = activeStore
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete("page")
+      return next
+    }, { replace: true })
+  }, [activeStore, setSearchParams])
 
   function updateParams(changes) {
     const next = new URLSearchParams(searchParams)
@@ -150,13 +164,14 @@ export function SlipListPage() {
                 <TableHead className={`${headClass} text-right`}>Total Belanja</TableHead>
                 <TableHead className={`${headClass} text-center`}>Status</TableHead>
                 <TableHead className={headClass}>Dibuat</TableHead>
+                <TableHead className={headClass}>Trx Number</TableHead>
               </TableRow>
             </TableHeader>
 
             <TableBody>
               {slips.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <ReceiptText className="size-8 text-muted-foreground/40" />
                       {hasFilters ? (
@@ -191,14 +206,31 @@ export function SlipListPage() {
                     <TableCell className="py-4 px-6 text-foreground/90 font-medium">
                       {slip.customer_name}
                     </TableCell>
-                    <TableCell className="py-4 px-6 text-right font-bold text-foreground">
-                      {formatRupiah(slip.total_estimated)}
+                    <TableCell
+                      className={cn(
+                        "py-4 px-6 text-right font-bold",
+                        isReturnSlip(slip) ? "text-red-600" : "text-foreground"
+                      )}
+                    >
+                      {isReturnSlip(slip)
+                        ? `−${formatRupiah(slip.total_estimated)}`
+                        : formatRupiah(slip.total_estimated)}
                     </TableCell>
                     <TableCell className="py-4 px-6 text-center">
-                      <SlipStatusBadge status={slip.status} />
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <SlipStatusBadge status={slip.status} />
+                        {slip.return_count > 0 && (
+                          <Badge variant="secondary" className="font-normal">
+                            Ada retur
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="py-4 px-6 text-sm text-muted-foreground">
                       {formatDateTime(slip.created_at)}
+                    </TableCell>
+                    <TableCell className="py-4 px-6 font-mono text-sm text-foreground">
+                      {slip.pos_trx_number || "-"}
                     </TableCell>
                   </TableRow>
                 ))
