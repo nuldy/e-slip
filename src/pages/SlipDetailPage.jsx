@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react"
 import { Link, useParams } from "react-router"
 import {
   Card,
@@ -31,13 +32,16 @@ import { SlipBarcode } from "@/components/slip/SlipBarcode"
 import { SlipReturnsCard } from "@/components/slip/SlipReturnsCard"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { SpoValidationCard } from "@/components/slip/SpoValidationCard"
+import { useAuth } from "@/hooks/useAuth"
 import { useSlipDetail } from "@/hooks/useSlipDetail"
 import { cn } from "@/lib/utils"
 import { getE1DiscountTotal } from "@/utils/e1Promo"
 import { formatDate, formatDateTime, formatPercent, formatRupiah } from "@/utils/formatters"
 import {
+  getApprovalLog,
   getChangeSourceLabel,
   getInactiveBarcodeMessage,
+  getRejectReason,
   getStatusBadgeClass,
   getStatusLogActor,
   isBarcodeActive,
@@ -46,15 +50,26 @@ import {
   isInsuranceItem,
   isReturnLog,
   isReturnSlip,
+  isVoucherItem,
 } from "@/utils/slip"
+import { isSupervisor } from "@/utils/user"
+
+// Panel persetujuan hanya dibuka SPV, jadi dimuat terpisah agar bundle utama tidak bertambah
+const ApprovalCard = lazy(() =>
+  import("@/components/slip/ApprovalCard").then((module) => ({ default: module.ApprovalCard }))
+)
 
 const ERROR_MESSAGES = {
   404: "E-Slip tidak ditemukan.",
   403: "E-Slip ini milik toko lain dan tidak dapat dibuka.",
 }
 
-function getStatusTimeText(slip) {
+function getStatusTimeText(slip, approvalLog) {
   switch (slip.status) {
+    case "Need Approval":
+      return `Menunggu persetujuan SPV, berlaku sampai ${formatDateTime(slip.expired_at)}`
+    case "Rejected":
+      return `Ditolak pada ${formatDateTime(approvalLog?.created_at)}`
     case "Confirm":
       return `Menunggu validasi SPO, berlaku sampai ${formatDateTime(slip.expired_at)}`
     case "Locked":
@@ -105,6 +120,8 @@ function ReturnSummary({ summary, returnSlip }) {
 
 export function SlipDetailPage() {
   const { slipNumber } = useParams()
+  const { user } = useAuth()
+  const supervisor = isSupervisor(user)
   const {
     slip,
     error,
@@ -115,11 +132,13 @@ export function SlipDetailPage() {
     replaceSlip,
     paymentConfirmed,
     dismissPaymentConfirmed,
-  } = useSlipDetail(slipNumber)
+  } = useSlipDetail(slipNumber, { watchApproval: !supervisor })
 
   const indentItems = slip?.items.filter((item) => item.is_indent) ?? []
   const returnSlip = Boolean(slip) && isReturnSlip(slip)
   const hasE1Items = slip?.items.some(isE1Item) ?? false
+  const approvalLog = slip ? getApprovalLog(slip) : null
+  const rejected = approvalLog?.new_status === "Rejected"
 
   return (
     <div className="w-full space-y-6">
@@ -167,7 +186,19 @@ export function SlipDetailPage() {
             </CardContent>
           </Card>
 
-          {slip.status === "Confirm" && <SpoValidationCard slip={slip} onConfirmed={replaceSlip} />}
+          {slip.status === "Need Approval" && supervisor && (
+            <Suspense
+              fallback={
+                <Card className="shadow-xs">
+                  <LoadingState label="Memuat opsi persetujuan..." />
+                </Card>
+              }
+            >
+              <ApprovalCard slip={slip} onDecided={replaceSlip} />
+            </Suspense>
+          )}
+
+          {slip.status === "Confirm" && !supervisor && <SpoValidationCard slip={slip} onConfirmed={replaceSlip} />}
 
           <Card className="shadow-xs">
             <CardContent className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
@@ -177,7 +208,7 @@ export function SlipDetailPage() {
                 </span>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   <SlipStatusBadge status={slip.status} />
-                  <span>{getStatusTimeText(slip)}</span>
+                  <span>{getStatusTimeText(slip, approvalLog)}</span>
                 </div>
                 {live && <LiveIndicator failed={refreshFailed} />}
               </div>
@@ -208,6 +239,10 @@ export function SlipDetailPage() {
               </InfoField>
               <InfoField label="Dibuat oleh">{slip.created_by}</InfoField>
               <InfoField label="Dibuat pada">{formatDateTime(slip.created_at)}</InfoField>
+              {approvalLog && (
+                <InfoField label={rejected ? "Ditolak oleh" : "Disetujui oleh"}>{getStatusLogActor(approvalLog)}</InfoField>
+              )}
+              {rejected && <InfoField label="Alasan ditolak">{getRejectReason(approvalLog)}</InfoField>}
               {slip.pos_trx_number && (
                 <InfoField label="Trx Number">{slip.pos_trx_number}</InfoField>
               )}
@@ -261,6 +296,11 @@ export function SlipDetailPage() {
                         {isE1Item(item) && (
                           <Badge variant="secondary" className="font-normal">
                             E1 −{formatPercent(item.e1_percent_discount)}
+                          </Badge>
+                        )}
+                        {isVoucherItem(item) && (
+                          <Badge variant="secondary" className="font-normal">
+                            Voucher
                           </Badge>
                         )}
                         {item.is_indent && (

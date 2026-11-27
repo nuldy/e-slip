@@ -5,7 +5,7 @@ import { Badge, badgeVariants } from "@/components/ui/badge"
 import { ChangeStoreDialog } from "@/components/layout/ChangeStoreDialog"
 import { useAuth } from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
-import { getHomePath, getUserStores } from "@/utils/user"
+import { getHomePath, getUserStores, isSupervisor } from "@/utils/user"
 import { ArrowLeftRight, FileText, LogOut, Store, User } from "lucide-react"
 
 // Akun multi-toko berpindah toko lewat badge toko; akun satu toko hanya melihat tokonya
@@ -89,6 +89,11 @@ export function Navbar() {
             <div className="hidden sm:flex items-center gap-1.5 rounded-md border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
               <User className="size-3.5 text-foreground" />
               <span className="font-semibold text-foreground">{user.name || user.username}</span>
+              {isSupervisor(user) && (
+                <Badge variant="secondary" className="px-1.5 text-[10px] font-semibold">
+                  SPV
+                </Badge>
+              )}
             </div>
           )}
 
