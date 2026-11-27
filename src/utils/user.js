@@ -11,3 +11,8 @@ export function isSameStore(a, b) {
 export function getHomePath(user) {
   return user?.division === "FRESH" ? "/fresh/slips" : "/slips"
 }
+
+// Role diatur di Mini Apps: sales membuat E-Slip, SPV menyetujui E-Slip yang butuh persetujuan
+export function isSupervisor(user) {
+  return user?.role === "spv"
+}

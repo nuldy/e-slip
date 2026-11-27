@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input"
 import { formatRupiah } from "@/utils/formatters"
 import { Plus, ShieldOff, Trash2 } from "lucide-react"
 
-// Asuransi otomatis: qty mengikuti barang di atasnya; sales bisa menghapusnya bila customer tidak mengambil asuransi
+// Asuransi otomatis: qty mengikuti barang di atasnya; tombol hapus hanya ada bila diberi onRemove (persetujuan SPV)
 export function InsuranceItemRow({ line, subtotal, insuredItemName, onRemove }) {
   return (
     <tr className="border-t align-middle">
@@ -28,23 +28,25 @@ export function InsuranceItemRow({ line, subtotal, insuredItemName, onRemove }) 
       </td>
       <td className="px-3 py-2 text-right font-semibold">{formatRupiah(subtotal)}</td>
       <td className="px-3 py-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Hapus asuransi untuk ${insuredItemName}`}
-          title="Hapus asuransi"
-          onClick={onRemove}
-          className="cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        {onRemove && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Hapus asuransi untuk ${insuredItemName}`}
+            title="Hapus asuransi"
+            onClick={onRemove}
+            className="cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        )}
       </td>
     </tr>
   )
 }
 
-// Pengganti baris asuransi yang dihapus, agar sales bisa menambahkannya lagi tanpa menghapus barang
+// Pengganti baris asuransi yang dihapus, agar asuransinya bisa ditambahkan lagi
 export function InsuranceRemovedRow({ insuredItemName, onRestore }) {
   return (
     <tr className="border-t bg-muted/30">

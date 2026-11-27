@@ -17,8 +17,3 @@ export function getInsuranceLines(items, tiers) {
   }
   return lines
 }
-
-// Hanya barang yang asuransinya dihapus sales yang membawa penanda; barang lain tetap diasuransikan otomatis oleh backend
-export function getInsurancePayload(item) {
-  return item.skip_insurance ? { skip_insurance: true } : {}
-}

@@ -1,11 +1,13 @@
+// Need Approval: menunggu persetujuan SPV; Rejected: ditolak SPV
 // Confirm: E-Slip ber-SPO yang menunggu validasi SPO di halaman detail (belum punya barcode)
 // Returned: slip retur yang dibuat otomatis saat POS mengirim retur barang dari slip Paid
-export const SLIP_STATUSES = ["Confirm", "Open", "Locked", "Paid", "Expired", "Cancelled", "Returned"]
+export const SLIP_STATUSES = ["Need Approval", "Confirm", "Open", "Locked", "Paid", "Expired", "Cancelled", "Returned", "Rejected"]
 
 // Status yang masih bisa diproses kasir POS; Locked tetap aktif agar kasir bisa scan ulang
 const BARCODE_ACTIVE_STATUSES = ["Open", "Locked"]
 
 const STATUS_BADGE_CLASSES = {
+  "Need Approval": "bg-indigo-100 text-indigo-700 border-indigo-200",
   Confirm: "bg-violet-100 text-violet-700 border-violet-200",
   Open: "bg-amber-100 text-amber-700 border-amber-200",
   Locked: "bg-sky-100 text-sky-700 border-sky-200",
@@ -13,6 +15,7 @@ const STATUS_BADGE_CLASSES = {
   Expired: "bg-gray-100 text-gray-600 border-gray-200",
   Cancelled: "bg-red-100 text-red-700 border-red-200",
   Returned: "bg-orange-100 text-orange-700 border-orange-200",
+  Rejected: "bg-rose-100 text-rose-700 border-rose-200",
 }
 
 export function getStatusBadgeClass(status) {
@@ -25,6 +28,8 @@ export function isBarcodeActive(status) {
 
 // Pengganti barcode saat slip sudah tidak bisa diproses kasir
 const INACTIVE_BARCODE_MESSAGES = {
+  "Need Approval": "Menunggu persetujuan SPV. Barcode belum terbit.",
+  Rejected: "E-Slip ditolak SPV. Barcode tidak diterbitkan.",
   Confirm: "Barcode terbit setelah SPO divalidasi.",
   Paid: "E-Slip sudah dibayar. Barcode tidak ditampilkan lagi.",
   Cancelled: "E-Slip dibatalkan. Barcode tidak dapat digunakan di kasir.",
@@ -53,6 +58,26 @@ export function isE1Item(item) {
   return Boolean(item.e1_percent_discount)
 }
 
+// Voucher: item potongan berharga negatif yang ditambahkan SPV saat menyetujui
+export function isVoucherItem(item) {
+  return Boolean(item.is_voucher)
+}
+
+export function isGoodsItem(item) {
+  return !isInsuranceItem(item) && !isVoucherItem(item)
+}
+
+// Perkiraan subtotal untuk tampilan; nilai final dihitung ulang oleh backend
+export function estimateSubtotal(item) {
+  const subtotal = (Number(item.quantity) || 0) * item.effective_price
+  return Math.round(subtotal * 100) / 100
+}
+
+export function isValidQuantity(quantity) {
+  const number = Number(quantity)
+  return Number.isInteger(number) && number > 0
+}
+
 // Slip retur menunjuk slip asalnya; totalnya adalah nilai barang yang dikembalikan
 export function isReturnSlip(slip) {
   return Boolean(slip.ref_slip_number)
@@ -76,4 +101,15 @@ export function getStatusLogActor(log) {
 // Retur barang tidak mengubah status slip asal, jadi entrinya tercatat Paid -> Paid
 export function isReturnLog(log) {
   return log.previous_status === "Paid" && log.new_status === "Paid"
+}
+
+// Keputusan SPV tercatat sebagai perpindahan dari Need Approval oleh aplikasi; kedaluwarsa dicatat oleh job sistem
+export function getApprovalLog(slip) {
+  return slip.status_logs.find((log) => log.previous_status === "Need Approval" && log.change_source === "SALES_APP") ?? null
+}
+
+const REJECT_NOTES_PREFIX = "Ditolak: "
+
+export function getRejectReason(log) {
+  return log.notes?.startsWith(REJECT_NOTES_PREFIX) ? log.notes.slice(REJECT_NOTES_PREFIX.length) : log.notes
 }

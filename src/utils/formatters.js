@@ -1,8 +1,10 @@
+// Nilai negatif (voucher) ditulis −Rp 50.000, sama dengan penulisan potongan lain
 export function formatRupiah(amount) {
   if (typeof amount !== "number" || isNaN(amount)) {
     return "Rp 0"
   }
-  return `Rp ${amount.toLocaleString("id-ID")}`
+  const formatted = `Rp ${Math.abs(amount).toLocaleString("id-ID")}`
+  return amount < 0 ? `−${formatted}` : formatted
 }
 
 export function formatPercent(value) {

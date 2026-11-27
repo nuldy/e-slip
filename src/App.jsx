@@ -9,6 +9,7 @@ import { LoginPage } from "@/pages/LoginPage"
 import { SlipListPage } from "@/pages/SlipListPage"
 import { SlipFormPage } from "@/pages/SlipFormPage"
 import { SlipDetailPage } from "@/pages/SlipDetailPage"
+import { isSupervisor } from "@/utils/user"
 
 // Halaman Pilih Toko hanya dibuka akun multi-toko, jadi dimuat terpisah agar bundle utama tidak bertambah
 const StoreSelectPage = lazy(() =>
@@ -16,7 +17,7 @@ const StoreSelectPage = lazy(() =>
 )
 
 export function App() {
-  const { activeStore } = useAuth()
+  const { user, activeStore } = useAuth()
 
   return (
     <Routes>
@@ -35,7 +36,10 @@ export function App() {
         <Route element={<StoreRoute />}>
           <Route element={<MainLayout />}>
             <Route path="/slips" element={<SlipListPage />} />
-            <Route path="/slips/new" element={<SlipFormPage key={activeStore} />} />
+            <Route
+              path="/slips/new"
+              element={isSupervisor(user) ? <Navigate to="/slips" replace /> : <SlipFormPage key={activeStore} />}
+            />
             <Route path="/slips/:slipNumber" element={<SlipDetailPage />} />
             <Route path="/fresh/slips" element={<SlipListPage />} />
           </Route>

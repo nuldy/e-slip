@@ -25,7 +25,7 @@ import { DeliveryItemSelect } from "@/components/slip/DeliveryItemSelect"
 // E1 nonaktif sementara (revisi 2026-11-19)
 // import { E1PromoToggle } from "@/components/slip/E1PromoToggle"
 import { IndentSupplierFields } from "@/components/slip/IndentSupplierFields"
-import { InsuranceItemRow, InsuranceRemovedRow } from "@/components/slip/InsuranceItemRow"
+import { InsuranceItemRow } from "@/components/slip/InsuranceItemRow"
 import { useDeliveryItems } from "@/hooks/useDeliveryItems"
 import { useInsuranceTiers } from "@/hooks/useInsuranceTiers"
 import { cn } from "@/lib/utils"
@@ -40,19 +40,9 @@ import {
   keepAutoIndentItem,
   removeIndentItem,
 } from "@/utils/indent"
-import { getInsuranceLines, getInsurancePayload } from "@/utils/insurance"
-import { CalendarClock, FileText, Trash2, Truck } from "lucide-react"
-
-// Perkiraan subtotal untuk tampilan; nilai final dihitung ulang oleh backend
-function estimateSubtotal(item) {
-  const subtotal = (Number(item.quantity) || 0) * item.effective_price
-  return Math.round(subtotal * 100) / 100
-}
-
-function isValidQuantity(quantity) {
-  const number = Number(quantity)
-  return Number.isInteger(number) && number > 0
-}
+import { getInsuranceLines } from "@/utils/insurance"
+import { estimateSubtotal, isValidQuantity } from "@/utils/slip"
+import { CalendarClock, FileText, Trash2, Truck, UserCheck } from "lucide-react"
 
 // Urutan mengikuti langkah form: customer, item, lalu SPO (pengiriman) dan indent
 function getMissingRequirements({ customerName, isDelivery, address, deliveryItemRequired, deliveryItem, items, insurancePending, indentEntries, today }) {
@@ -120,6 +110,7 @@ export function SlipFormPage() {
   const [deliveryItemSku, setDeliveryItemSku] = useState("")
   const [hasSpo, setHasSpo] = useState(false)
   const [isIndent, setIsIndent] = useState(false)
+  const [needApproval, setNeedApproval] = useState(false)
   const [indentRows, setIndentRows] = useState(() => [createIndentRow()])
   const [items, setItems] = useState([])
   const [error, setError] = useState("")
@@ -134,10 +125,10 @@ export function SlipFormPage() {
   const slipItems = deliveryLine ? [...items, deliveryLine] : items
   const pricedItems = items.map(withE1Price)
 
-  // Baris asuransi hanya pratinjau dan tidak ikut payload; backend yang menambahkannya saat E-Slip disimpan, kecuali yang dihapus sales
+  // Baris asuransi hanya pratinjau dan tidak ikut payload; backend yang menambahkannya saat E-Slip disimpan
   const insuranceTiers = useInsuranceTiers(items.length > 0)
   const insuranceLines = getInsuranceLines(pricedItems, insuranceTiers.tiers)
-  const insuredLines = items.filter((item) => !item.skip_insurance && insuranceLines.has(item.sku)).map((item) => insuranceLines.get(item.sku))
+  const insuredLines = items.filter((item) => insuranceLines.has(item.sku)).map((item) => insuranceLines.get(item.sku))
   const insurancePending = items.length > 0 && (insuranceTiers.loading || Boolean(insuranceTiers.error))
 
   const today = toDateInputValue(new Date())
@@ -186,10 +177,6 @@ export function SlipFormPage() {
   //   setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, use_e1: useE1 } : item)))
   // }
 
-  function toggleInsurance(sku, skip) {
-    setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, skip_insurance: skip } : item)))
-  }
-
   function removeItem(sku) {
     const remainingItemCount = items.filter((item) => item.sku !== sku).length
     setIndentRows((prev) => removeIndentItem(prev, sku, remainingItemCount))
@@ -219,6 +206,7 @@ export function SlipFormPage() {
         customer_phone: phoneNumber.trim(),
         shipping_address: isDelivery ? address.trim() : "",
         is_spo: hasSpo,
+        need_approval: needApproval,
         items: slipItems.map((item) => ({
           sku: item.sku,
           item_name: item.item_name,
@@ -227,7 +215,6 @@ export function SlipFormPage() {
           discount_price: item.discount_price,
           ...getIndentPayload(indentEntries, item.sku),
           ...getE1Payload(item),
-          ...getInsurancePayload(item),
         })),
       })
       navigate(`/slips/${created.slip_number}`, { replace: true })
@@ -389,20 +376,13 @@ export function SlipFormPage() {
                             </Button>
                           </td>
                         </tr>
-                        {insuranceLines.has(item.sku) &&
-                          (item.skip_insurance ? (
-                            <InsuranceRemovedRow
-                              insuredItemName={item.item_name}
-                              onRestore={() => toggleInsurance(item.sku, false)}
-                            />
-                          ) : (
-                            <InsuranceItemRow
-                              line={insuranceLines.get(item.sku)}
-                              subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
-                              insuredItemName={item.item_name}
-                              onRemove={() => toggleInsurance(item.sku, true)}
-                            />
-                          ))}
+                        {insuranceLines.has(item.sku) && (
+                          <InsuranceItemRow
+                            line={insuranceLines.get(item.sku)}
+                            subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
+                            insuredItemName={item.item_name}
+                          />
+                        )}
                       </Fragment>
                     ))
                   )}
@@ -476,6 +456,14 @@ export function SlipFormPage() {
                 icon={CalendarClock}
                 title="Indent Supplier"
                 description="Stok di toko hanya unit display, barang dipesan ke supplier."
+              />
+              <ChoiceCard
+                id="needApproval"
+                checked={needApproval}
+                onCheckedChange={setNeedApproval}
+                icon={UserCheck}
+                title="Butuh persetujuan SPV"
+                description="Untuk E1, voucher, atau tanpa asuransi. Barcode terbit setelah disetujui SPV."
               />
             </div>
 
