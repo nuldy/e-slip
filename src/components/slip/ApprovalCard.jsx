@@ -15,6 +15,7 @@ import { useApprovalOptions } from "@/hooks/useApprovalOptions"
 import { formatRupiah } from "@/utils/formatters"
 import { getInsuranceLines } from "@/utils/insurance"
 import { estimateSubtotal, isDeliveryItem, isGoodsItem, isValidQuantity } from "@/utils/slip"
+import { VOUCHER_SCOPES, getVoucherGroupTotals, getVoucherProblems } from "@/utils/voucher"
 
 function toggleId(ids, id, included) {
   const next = new Set(ids)
@@ -73,7 +74,12 @@ export function ApprovalCard({ slip, onDecided }) {
       item,
       e1Percent: option?.e1_percent_discount ?? null,
       useE1,
-      line: { ...item, insurance_category: option?.insurance_category, effective_price: useE1 ? option.e1_price : item.effective_price },
+      line: {
+        ...item,
+        brand: option?.brand,
+        insurance_category: option?.insurance_category,
+        effective_price: useE1 ? option.e1_price : item.effective_price,
+      },
     }
   })
 
@@ -91,10 +97,18 @@ export function ApprovalCard({ slip, onDecided }) {
   const voucherTotal = sumSubtotals(vouchers)
   const total = Math.round((pricedGoodsTotal + insuranceTotal + voucherTotal) * 100) / 100
 
+  const voucherProblems = getVoucherProblems(
+    vouchers.map((voucher) => ({ ...voucher, subtotal: estimateSubtotal(voucher) })),
+    getVoucherGroupTotals(goods.map((good) => good.line), keptInsuranceLines)
+  )
   const problems = [
     vouchers.some((voucher) => !isValidQuantity(voucher.quantity)) && "Qty voucher berupa bilangan bulat minimal 1",
+    ...voucherProblems,
     total < 0 && "Total belanja tidak boleh kurang dari Rp 0. Kurangi voucher.",
   ].filter(Boolean)
+  const voucherOptions = options.vouchers.filter(
+    (voucher) => voucher.applies_to !== VOUCHER_SCOPES.INSURANCE || keptInsuranceLines.length > 0
+  )
 
   const adjustments = [
     e1Goods.length > 0 && `E1 pada ${e1Goods.length} item`,
@@ -255,7 +269,7 @@ export function ApprovalCard({ slip, onDecided }) {
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-foreground">Tambah voucher</p>
           <VoucherPicker
-            vouchers={options.vouchers}
+            vouchers={voucherOptions}
             onSelect={addVoucher}
             selectedQuantities={Object.fromEntries(vouchers.map((voucher) => [voucher.sku, Number(voucher.quantity) || 0]))}
           />

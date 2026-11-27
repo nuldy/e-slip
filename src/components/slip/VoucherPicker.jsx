@@ -83,7 +83,7 @@ export function VoucherPicker({ vouchers, onSelect, selectedQuantities = {} }) {
         >
           {items.length === 0 ? (
             <p className="px-3 py-3 text-sm text-muted-foreground">
-              {keyword ? `Tidak ada voucher yang cocok dengan "${search.trim()}"` : "Toko ini belum punya voucher."}
+              {keyword ? `Tidak ada voucher yang cocok dengan "${search.trim()}"` : "Tidak ada voucher untuk barang di E-Slip ini."}
             </p>
           ) : (
             items.map((voucher, index) => {
