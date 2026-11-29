@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils"
 import { getSlips } from "@/services/slipService"
 import { formatDateTime, formatRupiah } from "@/utils/formatters"
 import { SLIP_STATUSES, isReturnSlip } from "@/utils/slip"
+import { isSupervisor } from "@/utils/user"
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, Search } from "lucide-react"
 
 const PAGE_SIZE = 10
@@ -87,6 +88,7 @@ export function SlipListPage() {
   const slips = result.data?.slips ?? []
   const pagination = result.data?.pagination
   const hasFilters = Boolean(status || search)
+  const supervisor = isSupervisor(user)
 
   return (
     <div className="w-full space-y-6">
@@ -103,13 +105,15 @@ export function SlipListPage() {
             </p>
           </div>
 
-          <Button
-            onClick={() => navigate("/slips/new")}
-            className="gap-2 cursor-pointer w-full sm:w-auto font-medium"
-          >
-            <Plus className="size-4" />
-            Buat E-Slip
-          </Button>
+          {!supervisor && (
+            <Button
+              onClick={() => navigate("/slips/new")}
+              className="gap-2 cursor-pointer w-full sm:w-auto font-medium"
+            >
+              <Plus className="size-4" />
+              Buat E-Slip
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -180,7 +184,9 @@ export function SlipListPage() {
                         <>
                           <p className="font-medium text-base">Belum ada e-slip</p>
                           <p className="text-sm text-muted-foreground">
-                            Klik tombol &quot;Buat E-Slip&quot; untuk membuat pesanan baru.
+                            {supervisor
+                              ? "E-Slip yang dibuat sales di toko ini akan tampil di sini."
+                              : 'Klik tombol "Buat E-Slip" untuk membuat pesanan baru.'}
                           </p>
                         </>
                       )}

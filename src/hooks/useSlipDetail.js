@@ -5,7 +5,8 @@ import { isBarcodeActive } from "@/utils/slip"
 // Backend belum punya push/realtime, jadi status dari POS (Locked → Paid) diambil berkala
 const REFRESH_INTERVAL_MS = 5000
 
-export function useSlipDetail(slipNumber) {
+// watchApproval: slip Need Approval ikut diperbarui agar hasil persetujuan SPV langsung terlihat oleh sales
+export function useSlipDetail(slipNumber, { watchApproval = false } = {}) {
   const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState({ key: null, slip: null, error: null })
   const [refreshFailed, setRefreshFailed] = useState(false)
@@ -15,7 +16,7 @@ export function useSlipDetail(slipNumber) {
   const requestKey = `${slipNumber}|${reloadCount}`
   const loading = result.key !== requestKey
   const slip = loading ? null : result.slip
-  const live = isBarcodeActive(slip?.status)
+  const live = isBarcodeActive(slip?.status) || (watchApproval && slip?.status === "Need Approval")
 
   useEffect(() => {
     let active = true
@@ -34,7 +35,7 @@ export function useSlipDetail(slipNumber) {
     }
   }, [requestKey, slipNumber])
 
-  // Hanya selama slip masih bisa diproses kasir; berhenti di status akhir dan saat tab tidak terlihat
+  // Hanya selama slip masih bisa diproses kasir atau ditunggu persetujuannya; berhenti di status akhir dan saat tab tidak terlihat
   useEffect(() => {
     if (!live) return
 
