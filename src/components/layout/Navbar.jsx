@@ -5,31 +5,44 @@ import { Badge, badgeVariants } from "@/components/ui/badge"
 import { ChangeStoreDialog } from "@/components/layout/ChangeStoreDialog"
 import { useAuth } from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
-import { getHomePath, getUserStores, isSupervisor } from "@/utils/user"
+import { getHomePath, getStoreLabel, getStoreName, getUserStores, isSupervisor } from "@/utils/user"
 import { ArrowLeftRight, FileText, LogOut, Store, User } from "lucide-react"
 
+// Di HP cukup kode toko agar header tidak sesak; nama toko tampil mulai layar sm
+function StoreText({ storeCode, storeName }) {
+  if (!storeName) return storeCode
+
+  return (
+    <>
+      <span className="sm:hidden">{storeCode}</span>
+      <span className="hidden max-w-56 truncate sm:inline">{storeName}</span>
+      <span className="hidden text-muted-foreground sm:inline">· {storeCode}</span>
+    </>
+  )
+}
+
 // Akun multi-toko berpindah toko lewat badge toko; akun satu toko hanya melihat tokonya
-function StoreBadge({ storeCode, switchable, onSwitch }) {
+function StoreBadge({ storeCode, storeName, storeLabel, switchable, onSwitch }) {
   if (switchable) {
     return (
       <Link
         to="/pilih-toko"
         onClick={onSwitch}
-        title="Ganti toko"
-        aria-label={`Ganti toko, toko aktif ${storeCode}`}
+        title={`Ganti toko (aktif: ${storeLabel})`}
+        aria-label={`Ganti toko, toko aktif ${storeLabel}`}
         className={cn(badgeVariants({ variant: "secondary" }), "gap-1 font-normal text-xs")}
       >
         <Store className="size-3" />
-        {storeCode}
+        <StoreText storeCode={storeCode} storeName={storeName} />
         <ArrowLeftRight className="size-3" />
       </Link>
     )
   }
 
   return (
-    <Badge variant="secondary" className="gap-1 font-normal text-xs">
+    <Badge variant="secondary" title={storeLabel} className="gap-1 font-normal text-xs">
       <Store className="size-3" />
-      {storeCode}
+      <StoreText storeCode={storeCode} storeName={storeName} />
     </Badge>
   )
 }
@@ -37,7 +50,9 @@ function StoreBadge({ storeCode, switchable, onSwitch }) {
 export function Navbar() {
   const { user, activeStore, logout } = useAuth()
   const navigate = useNavigate()
-  const isCreatingSlip = Boolean(useMatch("/slips/new"))
+  const elproFormMatch = useMatch("/slips/new")
+  const freshFormMatch = useMatch("/fresh/slips/new")
+  const isCreatingSlip = Boolean(elproFormMatch || freshFormMatch)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const homePath = getHomePath(user)
@@ -78,6 +93,8 @@ export function Navbar() {
           {activeStore && (
             <StoreBadge
               storeCode={activeStore}
+              storeName={getStoreName(user, activeStore)}
+              storeLabel={getStoreLabel(user, activeStore)}
               switchable={getUserStores(user).length > 1}
               onSwitch={handleSwitchStore}
             />

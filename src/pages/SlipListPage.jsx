@@ -15,12 +15,15 @@ import {
 import { LoadingState } from "@/components/common/LoadingState"
 import { ErrorState } from "@/components/common/ErrorState"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
+import { InvoiceButton } from "@/components/slip/InvoiceButton"
 import { useAuth } from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
 import { getSlips } from "@/services/slipService"
 import { formatDateTime, formatRupiah } from "@/utils/formatters"
-import { SLIP_STATUSES, isReturnSlip } from "@/utils/slip"
-import { isSupervisor } from "@/utils/user"
+import { isReturnSlip } from "@/utils/slip"
+import { getStoreLabel, isSupervisor } from "@/utils/user"
+import { DIVISIONS, getDivisionConfig } from "@/utils/division"
+import { getFreshAmountNote } from "@/utils/fresh"
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, Search } from "lucide-react"
 
 const PAGE_SIZE = 10
@@ -28,8 +31,10 @@ const PAGE_SIZE = 10
 const headClass = "py-4 px-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
 
 // Filter disimpan di query string URL agar tetap ada saat kembali dari halaman detail
-export function SlipListPage() {
+export function SlipListPage({ division }) {
   const { user, activeStore } = useAuth()
+  const config = getDivisionConfig(division)
+  const isFresh = division === DIVISIONS.FRESH
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -97,21 +102,21 @@ export function SlipListPage() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xl font-bold tracking-tight text-foreground">
-                Daftar E-Slip
+                {config.listTitle}
               </h2>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Kelola dan pantau seluruh transaksi e-slip untuk toko {user?.store_code}
+              Kelola dan pantau seluruh transaksi e-slip untuk toko {getStoreLabel(user, activeStore)}
             </p>
           </div>
 
           {!supervisor && (
             <Button
-              onClick={() => navigate("/slips/new")}
+              onClick={() => navigate(config.createPath)}
               className="gap-2 cursor-pointer w-full sm:w-auto font-medium"
             >
               <Plus className="size-4" />
-              Buat E-Slip
+              {config.createLabel}
             </Button>
           )}
         </div>
@@ -127,7 +132,7 @@ export function SlipListPage() {
           >
             Semua
           </Button>
-          {SLIP_STATUSES.map((value) => (
+          {config.statuses.map((value) => (
             <Button
               key={value}
               size="sm"
@@ -164,18 +169,20 @@ export function SlipListPage() {
             <TableHeader className="bg-muted/70 border-b">
               <TableRow className="hover:bg-transparent border-b">
                 <TableHead className={headClass}>No. Slip</TableHead>
+                {isFresh && <TableHead className={`${headClass} text-center`}>Antrean</TableHead>}
                 <TableHead className={headClass}>Customer</TableHead>
                 <TableHead className={`${headClass} text-right`}>Total Belanja</TableHead>
                 <TableHead className={`${headClass} text-center`}>Status</TableHead>
                 <TableHead className={headClass}>Dibuat</TableHead>
-                <TableHead className={headClass}>Trx Number</TableHead>
+                {!isFresh && <TableHead className={headClass}>Trx Number</TableHead>}
+                {isFresh && <TableHead className={`${headClass} text-center`}>Aksi</TableHead>}
               </TableRow>
             </TableHeader>
 
             <TableBody>
               {slips.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={isFresh ? 7 : 6} className="py-12 text-center text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <ReceiptText className="size-8 text-muted-foreground/40" />
                       {hasFilters ? (
@@ -186,7 +193,7 @@ export function SlipListPage() {
                           <p className="text-sm text-muted-foreground">
                             {supervisor
                               ? "E-Slip yang dibuat sales di toko ini akan tampil di sini."
-                              : 'Klik tombol "Buat E-Slip" untuk membuat pesanan baru.'}
+                              : `Klik tombol "${config.createLabel}" untuk membuat pesanan baru.`}
                           </p>
                         </>
                       )}
@@ -209,6 +216,11 @@ export function SlipListPage() {
                         {slip.slip_number}
                       </Link>
                     </TableCell>
+                    {isFresh && (
+                      <TableCell className="py-4 px-6 text-center text-lg font-bold text-brand">
+                        {slip.fresh?.queue_number ?? <span className="text-sm font-normal text-muted-foreground">-</span>}
+                      </TableCell>
+                    )}
                     <TableCell className="py-4 px-6 text-foreground/90 font-medium">
                       {slip.customer_name}
                     </TableCell>
@@ -221,6 +233,9 @@ export function SlipListPage() {
                       {isReturnSlip(slip)
                         ? `−${formatRupiah(slip.total_estimated)}`
                         : formatRupiah(slip.total_estimated)}
+                      {isFresh && getFreshAmountNote(slip) && (
+                        <p className="text-xs font-normal text-muted-foreground">{getFreshAmountNote(slip)}</p>
+                      )}
                     </TableCell>
                     <TableCell className="py-4 px-6 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -235,9 +250,20 @@ export function SlipListPage() {
                     <TableCell className="py-4 px-6 text-sm text-muted-foreground">
                       {formatDateTime(slip.created_at)}
                     </TableCell>
-                    <TableCell className="py-4 px-6 font-mono text-sm text-foreground">
-                      {slip.pos_trx_number || "-"}
-                    </TableCell>
+                    {!isFresh && (
+                      <TableCell className="py-4 px-6 font-mono text-sm text-foreground">
+                        {slip.pos_trx_number || "-"}
+                      </TableCell>
+                    )}
+                    {isFresh && (
+                      <TableCell className="py-4 px-6 text-center">
+                        {slip.fresh?.invoice_available ? (
+                          <InvoiceButton slipNumber={slip.slip_number} />
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}

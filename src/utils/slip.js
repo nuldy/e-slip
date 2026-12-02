@@ -3,8 +3,11 @@
 // Returned: slip retur yang dibuat otomatis saat POS mengirim retur barang dari slip Paid
 export const SLIP_STATUSES = ["Need Approval", "Confirm", "Open", "Locked", "Paid", "Expired", "Cancelled", "Returned", "Rejected"]
 
+// Booking Fresh: Partially Paid = DP sudah dibayar di kasir, menunggu pelunasan saat pengambilan barang
+export const FRESH_SLIP_STATUSES = ["Confirm", "Open", "Partially Paid", "Locked", "Paid", "Expired"]
+
 // Status yang masih bisa diproses kasir POS; Locked tetap aktif agar kasir bisa scan ulang
-const BARCODE_ACTIVE_STATUSES = ["Open", "Locked"]
+const BARCODE_ACTIVE_STATUSES = ["Open", "Locked", "Partially Paid"]
 
 const STATUS_BADGE_CLASSES = {
   "Need Approval": "bg-indigo-100 text-indigo-700 border-indigo-200",
@@ -12,6 +15,7 @@ const STATUS_BADGE_CLASSES = {
   Open: "bg-amber-100 text-amber-700 border-amber-200",
   Locked: "bg-sky-100 text-sky-700 border-sky-200",
   Paid: "bg-emerald-100 text-emerald-700 border-emerald-200",
+  "Partially Paid": "bg-teal-100 text-teal-700 border-teal-200",
   Expired: "bg-gray-100 text-gray-600 border-gray-200",
   Cancelled: "bg-red-100 text-red-700 border-red-200",
   Returned: "bg-orange-100 text-orange-700 border-orange-200",
@@ -37,8 +41,13 @@ const INACTIVE_BARCODE_MESSAGES = {
   Returned: "Slip retur, tidak untuk diproses di kasir.",
 }
 
-export function getInactiveBarcodeMessage(status) {
-  return INACTIVE_BARCODE_MESSAGES[status] || "Slip sudah tidak berlaku, barcode tidak dapat discan di kasir."
+const FRESH_INACTIVE_BARCODE_MESSAGES = {
+  Confirm: "Barcode terbit setelah nominal DP ditetapkan.",
+}
+
+export function getInactiveBarcodeMessage(status, division) {
+  const freshMessage = division === "FRESH" ? FRESH_INACTIVE_BARCODE_MESSAGES[status] : null
+  return freshMessage || INACTIVE_BARCODE_MESSAGES[status] || "Slip sudah tidak berlaku, barcode tidak dapat discan di kasir."
 }
 
 // SKU produk diawali kode department; item ongkos kirim ada di department 73
