@@ -13,3 +13,8 @@ export function getDeliveryItems() {
 export function getInsuranceTiers() {
   return apiRequest("/items/insurance")
 }
+
+// Voucher toko aktif beserta cakupannya, untuk form SPV
+export function getVouchers() {
+  return apiRequest("/items/vouchers")
+}

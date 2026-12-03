@@ -98,8 +98,10 @@ const CHANGE_SOURCE_LABELS = {
   SYSTEM_JOB: "Sistem",
 }
 
-export function getChangeSourceLabel(changeSource) {
-  return CHANGE_SOURCE_LABELS[changeSource] || changeSource
+// Aksi di aplikasi diberi label sesuai role pelakunya
+export function getChangeSourceLabel(log) {
+  if (log.change_source === "SALES_APP" && log.changed_by_role === "spv") return "SPV"
+  return CHANGE_SOURCE_LABELS[log.change_source] || log.change_source
 }
 
 export function getStatusLogActor(log) {
@@ -121,4 +123,12 @@ const REJECT_NOTES_PREFIX = "Ditolak: "
 
 export function getRejectReason(log) {
   return log.notes?.startsWith(REJECT_NOTES_PREFIX) ? log.notes.slice(REJECT_NOTES_PREFIX.length) : log.notes
+}
+
+// Pemisah sama dengan backend; persetujuan lama tidak punya catatan
+const APPROVAL_REMARKS_SEPARATOR = " · Catatan: "
+
+export function getApprovalRemarks(log) {
+  const index = log.notes?.indexOf(APPROVAL_REMARKS_SEPARATOR) ?? -1
+  return index >= 0 ? log.notes.slice(index + APPROVAL_REMARKS_SEPARATOR.length) : null
 }

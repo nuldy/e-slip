@@ -51,10 +51,7 @@ export function App() {
           <Route element={<MainLayout />}>
             <Route element={<DivisionRoute division={DIVISIONS.ELPRO} />}>
               <Route path="/slips" element={<SlipListPage division={DIVISIONS.ELPRO} />} />
-              <Route
-                path="/slips/new"
-                element={supervisor ? <Navigate to="/slips" replace /> : <SlipFormPage key={activeStore} />}
-              />
+              <Route path="/slips/new" element={<SlipFormPage key={activeStore} />} />
             </Route>
 
             <Route element={<DivisionRoute division={DIVISIONS.FRESH} />}>

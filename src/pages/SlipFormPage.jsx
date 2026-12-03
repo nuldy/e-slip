@@ -20,14 +20,20 @@ import {
   BreadcrumbSeparator,
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
+import { CustomerLookupNote } from "@/components/slip/CustomerLookupNote"
 import { ItemPicker } from "@/components/slip/ItemPicker"
 import { DeliveryItemSelect } from "@/components/slip/DeliveryItemSelect"
-// E1 nonaktif sementara (revisi 2026-11-19)
-// import { E1PromoToggle } from "@/components/slip/E1PromoToggle"
+import { E1PromoToggle } from "@/components/slip/E1PromoToggle"
 import { IndentSupplierFields } from "@/components/slip/IndentSupplierFields"
-import { InsuranceItemRow } from "@/components/slip/InsuranceItemRow"
+import { InsuranceItemRow, InsuranceRemovedRow } from "@/components/slip/InsuranceItemRow"
+import { VoucherLineRow } from "@/components/slip/VoucherLineRow"
+import { VoucherPicker } from "@/components/slip/VoucherPicker"
+import { useAuth } from "@/hooks/useAuth"
+import { useCustomerLookup } from "@/hooks/useCustomerLookup"
 import { useDeliveryItems } from "@/hooks/useDeliveryItems"
 import { useInsuranceTiers } from "@/hooks/useInsuranceTiers"
+import { useStoreVouchers } from "@/hooks/useStoreVouchers"
+import { useVoucherLines } from "@/hooks/useVoucherLines"
 import { cn } from "@/lib/utils"
 import { createSlip } from "@/services/slipService"
 import { getE1Payload, withE1Price } from "@/utils/e1Promo"
@@ -41,19 +47,26 @@ import {
   removeIndentItem,
 } from "@/utils/indent"
 import { getInsuranceLines } from "@/utils/insurance"
+import { isValidPhone, normalizePhone } from "@/utils/phone"
 import { estimateSubtotal, isValidQuantity } from "@/utils/slip"
+import { isSupervisor } from "@/utils/user"
+import { getVoucherGroupTotals, getVoucherLineProblems, isVoucherAvailable } from "@/utils/voucher"
 import { CalendarClock, FileText, Trash2, Truck, UserCheck } from "lucide-react"
 
-// Urutan mengikuti langkah form: customer, item, lalu SPO (pengiriman) dan indent
-function getMissingRequirements({ customerName, isDelivery, address, deliveryItemRequired, deliveryItem, items, insurancePending, indentEntries, today }) {
+const PHONE_FORMAT_MESSAGE = "No HP harus diawali 08 dan berisi 10–13 angka"
+
+// Urutan mengikuti langkah form: pelanggan, barang, lalu SPO (pengiriman) dan inden; masalah voucher SPV di akhir
+function getMissingRequirements({ phoneNumber, customerName, isDelivery, address, deliveryItemRequired, deliveryItem, items, insurancePending, indentEntries, today, problems }) {
   const missing = []
-  if (!customerName.trim()) missing.push("nama customer")
-  if (items.length === 0) missing.push("minimal 1 item")
-  if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty item berupa bilangan bulat minimal 1")
+  if (!customerName.trim()) missing.push("nama pelanggan")
+  if (!isValidPhone(phoneNumber)) missing.push("no HP pelanggan (08…, 10–13 angka)")
+  if (items.length === 0) missing.push("minimal 1 barang")
+  if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty barang berupa bilangan bulat minimal 1")
   if (insurancePending) missing.push("data asuransi")
   if (isDelivery && !address.trim()) missing.push("alamat kirim")
   if (deliveryItemRequired && !deliveryItem) missing.push("ongkos kirim")
   missing.push(...getIndentMissingRequirements(indentEntries, today))
+  missing.push(...problems)
   return missing
 }
 
@@ -101,20 +114,64 @@ function ChoiceCard({ id, checked, onCheckedChange, icon: Icon, title, descripti
   )
 }
 
+function AutofillMark({ show }) {
+  if (!show) return null
+  return <span className="font-normal text-muted-foreground">· dari slip sebelumnya</span>
+}
+
+function SummaryRow({ label, value }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium text-foreground">{value}</dd>
+    </div>
+  )
+}
+
+function LoadErrorAlert({ label, error, onRetry }) {
+  return (
+    <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
+      <span>
+        {label} gagal dimuat: {error.message}
+      </span>
+      <Button type="button" variant="outline" size="xs" onClick={onRetry} className="cursor-pointer">
+        Coba lagi
+      </Button>
+    </div>
+  )
+}
+
+function toggleSku(skus, sku, included) {
+  const next = new Set(skus)
+  if (included) next.add(sku)
+  else next.delete(sku)
+  return next
+}
+
+// SPV memakai form yang sama dengan penyesuaian E1, asuransi, dan voucher; E-Slip-nya langsung terbit tanpa persetujuan
 export function SlipFormPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const supervisor = isSupervisor(user)
 
-  const [customerName, setCustomerName] = useState("")
   const [phoneNumber, setPhoneNumber] = useState("")
+  const [phoneTouched, setPhoneTouched] = useState(false)
+  const [customerName, setCustomerName] = useState("")
   const [address, setAddress] = useState("")
+  const [autofill, setAutofill] = useState(null)
   const [deliveryItemSku, setDeliveryItemSku] = useState("")
   const [hasSpo, setHasSpo] = useState(false)
   const [isIndent, setIsIndent] = useState(false)
   const [needApproval, setNeedApproval] = useState(false)
   const [indentRows, setIndentRows] = useState(() => [createIndentRow()])
   const [items, setItems] = useState([])
+  const [removedInsuranceSkus, setRemovedInsuranceSkus] = useState(() => new Set())
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+
+  const customerLookup = useCustomerLookup()
+  const voucherLines = useVoucherLines()
+  const { vouchers } = voucherLines
 
   const isDelivery = hasSpo
   const deliveryOptions = useDeliveryItems(isDelivery)
@@ -128,8 +185,15 @@ export function SlipFormPage() {
   // Baris asuransi hanya pratinjau dan tidak ikut payload; backend yang menambahkannya saat E-Slip disimpan
   const insuranceTiers = useInsuranceTiers(items.length > 0)
   const insuranceLines = getInsuranceLines(pricedItems, insuranceTiers.tiers)
-  const insuredLines = items.filter((item) => insuranceLines.has(item.sku)).map((item) => insuranceLines.get(item.sku))
+  const isInsuranceRemoved = (sku) => removedInsuranceSkus.has(sku) && insuranceLines.has(sku)
+  const insuredLines = items
+    .filter((item) => insuranceLines.has(item.sku) && !isInsuranceRemoved(item.sku))
+    .map((item) => insuranceLines.get(item.sku))
   const insurancePending = items.length > 0 && (insuranceTiers.loading || Boolean(insuranceTiers.error))
+
+  const storeVouchers = useStoreVouchers(supervisor && items.length > 0)
+  const groupTotals = getVoucherGroupTotals(deliveryLine ? [...pricedItems, deliveryLine] : pricedItems, insuredLines)
+  const voucherOptions = storeVouchers.vouchers.filter((voucher) => isVoucherAvailable(voucher, groupTotals))
 
   const today = toDateInputValue(new Date())
   const indentEntries = isIndent ? getIndentEntries(indentRows, items) : []
@@ -139,9 +203,15 @@ export function SlipFormPage() {
   const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
   const e1Discount = itemsSubtotal - pricedItems.reduce((sum, item) => sum + estimateSubtotal(item), 0)
   const insuranceSubtotal = insuredLines.reduce((sum, line) => sum + estimateSubtotal(line), 0)
-  const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0) - e1Discount + insuranceSubtotal
+  const voucherTotal = vouchers.reduce((sum, voucher) => sum + estimateSubtotal(voucher), 0)
+  const totalEstimated = slipItems.reduce((sum, item) => sum + estimateSubtotal(item), 0) - e1Discount + insuranceSubtotal + voucherTotal
   const selectedQuantities = Object.fromEntries(items.map((item) => [item.sku, Number(item.quantity) || 0]))
+  const problems = [
+    ...getVoucherLineProblems(vouchers, groupTotals),
+    totalEstimated < 0 && "Total belanja tidak boleh kurang dari Rp 0. Kurangi voucher.",
+  ].filter(Boolean)
   const missingRequirements = getMissingRequirements({
+    phoneNumber,
     customerName,
     isDelivery,
     address,
@@ -151,7 +221,48 @@ export function SlipFormPage() {
     insurancePending,
     indentEntries,
     today,
+    problems,
   })
+
+  const nameAutofilled = Boolean(autofill?.name) && customerName === autofill.name
+  const addressAutofilled = Boolean(autofill?.address) && address === autofill.address
+  const filledFields = [nameAutofilled && "nama", isDelivery && addressAutofilled && "alamat"].filter(Boolean)
+  const phoneError = phoneTouched && phoneNumber.trim() && !isValidPhone(phoneNumber) ? PHONE_FORMAT_MESSAGE : ""
+
+  // Isi otomatis hanya mengisi field yang masih kosong, tidak pernah menimpa ketikan
+  function fillCustomer(customer) {
+    const filled = { name: customer.name, address: customer.shipping_address ?? "" }
+    setCustomerName((prev) => (prev.trim() ? prev : filled.name))
+    if (filled.address) setAddress((prev) => (prev.trim() ? prev : filled.address))
+    setAutofill(filled)
+  }
+
+  // Field yang belum disunting ikut dikosongkan; ketikan sales tetap
+  function clearAutofill() {
+    if (!autofill) return
+    if (nameAutofilled) setCustomerName("")
+    if (addressAutofilled) setAddress("")
+    setAutofill(null)
+  }
+
+  function applyLookupCustomer() {
+    setCustomerName(customerLookup.customer.name)
+    if (customerLookup.customer.shipping_address) setAddress(customerLookup.customer.shipping_address)
+    setAutofill({ name: customerLookup.customer.name, address: customerLookup.customer.shipping_address ?? "" })
+  }
+
+  // Data dari no HP lama tidak dibawa ke nomor lain
+  function handlePhoneChange(value) {
+    setPhoneNumber(value)
+    const nextPhone = isValidPhone(value) ? normalizePhone(value) : ""
+    if (nextPhone !== customerLookup.phone) clearAutofill()
+    customerLookup.search(value, fillCustomer)
+  }
+
+  function handlePhoneBlur() {
+    setPhoneTouched(true)
+    if (isValidPhone(phoneNumber)) setPhoneNumber(normalizePhone(phoneNumber))
+  }
 
   function addItem(catalogItem) {
     if (isIndent && !items.some((item) => item.sku === catalogItem.sku)) {
@@ -172,15 +283,15 @@ export function SlipFormPage() {
     setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, quantity } : item)))
   }
 
-  // E1 nonaktif sementara (revisi 2026-11-19)
-  // function toggleE1(sku, useE1) {
-  //   setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, use_e1: useE1 } : item)))
-  // }
+  function toggleE1(sku, useE1) {
+    setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, use_e1: useE1 } : item)))
+  }
 
   function removeItem(sku) {
     const remainingItemCount = items.filter((item) => item.sku !== sku).length
     setIndentRows((prev) => removeIndentItem(prev, sku, remainingItemCount))
     setItems((prev) => prev.filter((item) => item.sku !== sku))
+    setRemovedInsuranceSkus((prev) => toggleSku(prev, sku, false))
   }
 
   function updateIndentRow(index, field, value) {
@@ -203,10 +314,10 @@ export function SlipFormPage() {
     try {
       const created = await createSlip({
         customer_name: customerName.trim(),
-        customer_phone: phoneNumber.trim(),
+        customer_phone: normalizePhone(phoneNumber),
         shipping_address: isDelivery ? address.trim() : "",
         is_spo: hasSpo,
-        need_approval: needApproval,
+        need_approval: !supervisor && needApproval,
         items: slipItems.map((item) => ({
           sku: item.sku,
           item_name: item.item_name,
@@ -215,7 +326,9 @@ export function SlipFormPage() {
           discount_price: item.discount_price,
           ...getIndentPayload(indentEntries, item.sku),
           ...getE1Payload(item),
+          ...(isInsuranceRemoved(item.sku) ? { skip_insurance: true } : {}),
         })),
+        vouchers: voucherLines.payload,
       })
       navigate(`/slips/${created.slip_number}`, { replace: true })
     } catch (err) {
@@ -243,16 +356,22 @@ export function SlipFormPage() {
       <div>
         <h2 className="text-xl font-bold tracking-tight text-foreground">Buat E-SLIP</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Isi data customer dan pilih item yang akan dibayar di kasir.
+          Isi data pelanggan dan pilih barang yang akan dibayar di kasir.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-6">
-          <FormSection step={1} title="Data Customer" description="Nama dan nomor HP customer yang membeli.">
+          <FormSection
+            step={1}
+            title="Data Pelanggan"
+            description="Nama dan no HP pelanggan. Pelanggan yang pernah belanja terisi otomatis dari no HP."
+          >
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="customerName">Nama customer</Label>
+                <Label htmlFor="customerName">
+                  Nama pelanggan <AutofillMark show={nameAutofilled} />
+                </Label>
                 <Input
                   id="customerName"
                   type="text"
@@ -265,25 +384,47 @@ export function SlipFormPage() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor="phoneNumber">
-                  No HP <span className="font-normal text-muted-foreground">(opsional)</span>
-                </Label>
+                <Label htmlFor="phoneNumber">No HP</Label>
                 <Input
                   id="phoneNumber"
                   type="tel"
-                  placeholder="08xxxxxxxxxx"
+                  inputMode="tel"
+                  autoComplete="off"
+                  placeholder="08xx xxxx xxxx"
                   maxLength={20}
                   value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  onChange={(e) => handlePhoneChange(e.target.value)}
+                  onBlur={handlePhoneBlur}
+                  aria-invalid={Boolean(phoneError) || undefined}
+                  aria-describedby={phoneError ? "phoneNumberError" : undefined}
+                  required
                 />
+                {phoneError && (
+                  <p id="phoneNumberError" className="text-xs text-destructive">
+                    {phoneError}
+                  </p>
+                )}
               </div>
             </div>
+
+            <CustomerLookupNote
+              lookup={customerLookup}
+              filledFields={filledFields}
+              onClear={clearAutofill}
+              onApply={applyLookupCustomer}
+              onRetry={() => customerLookup.search(phoneNumber, fillCustomer)}
+            />
           </FormSection>
 
-          {/* overflow-visible agar dropdown pencarian item tidak terpotong kartu */}
+          {/* overflow-visible agar dropdown pencarian barang dan voucher tidak terpotong kartu */}
           <FormSection
             step={2}
-            title="Item"
+            title="Barang"
+            description={
+              supervisor
+                ? "Sebagai SPV, Anda bisa memakai E1, menghapus asuransi, dan menambah voucher. E-Slip langsung terbit tanpa persetujuan."
+                : undefined
+            }
             className="overflow-visible"
           >
             <ItemPicker onSelect={addItem} selectedQuantities={selectedQuantities} />
@@ -292,7 +433,7 @@ export function SlipFormPage() {
               <table className="w-full min-w-[640px] text-sm">
                 <thead className="bg-muted/70 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   <tr>
-                    <th className="px-3 py-2.5">Item</th>
+                    <th className="px-3 py-2.5">Barang</th>
                     <th className="px-3 py-2.5 w-36 text-right">Harga</th>
                     <th className="px-3 py-2.5 w-24">Qty</th>
                     <th className="px-3 py-2.5 w-36 text-right">Subtotal</th>
@@ -303,7 +444,7 @@ export function SlipFormPage() {
                   {items.length === 0 ? (
                     <tr className="border-t">
                       <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
-                        Belum ada item. Cari dan klik item pada daftar di atas.
+                        Belum ada barang. Cari dan klik barang pada daftar di atas.
                       </td>
                     </tr>
                   ) : (
@@ -312,14 +453,13 @@ export function SlipFormPage() {
                         <tr className="border-t align-middle">
                           <td className="px-3 py-2">
                             <p className="font-medium text-foreground">{item.item_name}</p>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
                               {indentSkus.has(item.sku) && (
                                 <Badge variant="secondary" className="font-normal">
-                                  Indent
+                                  Inden
                                 </Badge>
                               )}
-                              {/* E1 nonaktif sementara (revisi 2026-11-19)
                               {Boolean(item.e1_percent_discount) && (
                                 <E1PromoToggle
                                   id={`e1-${item.sku}`}
@@ -327,7 +467,7 @@ export function SlipFormPage() {
                                   checked={Boolean(item.use_e1)}
                                   onCheckedChange={(checked) => toggleE1(item.sku, checked)}
                                 />
-                              )} */}
+                              )}
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
@@ -376,13 +516,24 @@ export function SlipFormPage() {
                             </Button>
                           </td>
                         </tr>
-                        {insuranceLines.has(item.sku) && (
-                          <InsuranceItemRow
-                            line={insuranceLines.get(item.sku)}
-                            subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
-                            insuredItemName={item.item_name}
-                          />
-                        )}
+                        {insuranceLines.has(item.sku) &&
+                          (isInsuranceRemoved(item.sku) ? (
+                            <InsuranceRemovedRow
+                              insuredItemName={item.item_name}
+                              onRestore={() => setRemovedInsuranceSkus((prev) => toggleSku(prev, item.sku, false))}
+                            />
+                          ) : (
+                            <InsuranceItemRow
+                              line={insuranceLines.get(item.sku)}
+                              subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
+                              insuredItemName={item.item_name}
+                              onRemove={
+                                supervisor
+                                  ? () => setRemovedInsuranceSkus((prev) => toggleSku(prev, item.sku, true))
+                                  : undefined
+                              }
+                            />
+                          ))}
                       </Fragment>
                     ))
                   )}
@@ -421,16 +572,34 @@ export function SlipFormPage() {
                       <td className="px-3 py-2" />
                     </tr>
                   )}
+                  {vouchers.map((voucher) => (
+                    <VoucherLineRow
+                      key={voucher.sku}
+                      voucher={voucher}
+                      onQuantityChange={(quantity) => voucherLines.updateVoucherQuantity(voucher.sku, quantity)}
+                      onRemove={() => voucherLines.removeVoucher(voucher.sku)}
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>
 
             {insuranceTiers.error && (
-              <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
-                <span>Data asuransi gagal dimuat: {insuranceTiers.error.message}</span>
-                <Button type="button" variant="outline" size="xs" onClick={insuranceTiers.reload} className="cursor-pointer">
-                  Coba lagi
-                </Button>
+              <LoadErrorAlert label="Data asuransi" error={insuranceTiers.error} onRetry={insuranceTiers.reload} />
+            )}
+
+            {supervisor && items.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium text-foreground">Tambah voucher</p>
+                {storeVouchers.error ? (
+                  <LoadErrorAlert label="Voucher" error={storeVouchers.error} onRetry={storeVouchers.reload} />
+                ) : (
+                  <VoucherPicker
+                    vouchers={voucherOptions}
+                    onSelect={voucherLines.addVoucher}
+                    selectedQuantities={voucherLines.selectedQuantities}
+                  />
+                )}
               </div>
             )}
           </FormSection>
@@ -438,7 +607,7 @@ export function SlipFormPage() {
           <FormSection
             step={3}
             title="Opsi Tambahan"
-            description="Centang bila berlaku. Tanpa SPO, barang diambil customer di toko (Pickup)."
+            description="Centang bila berlaku. Tanpa SPO, barang diambil pelanggan di toko."
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <ChoiceCard
@@ -446,36 +615,40 @@ export function SlipFormPage() {
                 checked={hasSpo}
                 onCheckedChange={setHasSpo}
                 icon={FileText}
-                title="Ada SPO"
-                description="Barang dikirim ke alamat customer. Nomor SPO divalidasi di halaman detail; barcode terbit setelah SPO valid."
+                title="SPO"
+                description="Barang dikirim ke alamat pelanggan. Nomor SPO divalidasi di halaman detail; barcode terbit setelah SPO valid."
               />
               <ChoiceCard
                 id="isIndent"
                 checked={isIndent}
                 onCheckedChange={setIsIndent}
                 icon={CalendarClock}
-                title="Indent Supplier"
+                title="Inden Supplier"
                 description="Stok di toko hanya unit display, barang dipesan ke supplier."
               />
-              <ChoiceCard
-                id="needApproval"
-                checked={needApproval}
-                onCheckedChange={setNeedApproval}
-                icon={UserCheck}
-                title="Butuh persetujuan SPV"
-                description="Untuk E1, voucher, atau tanpa asuransi. Barcode terbit setelah disetujui SPV."
-              />
+              {!supervisor && (
+                <ChoiceCard
+                  id="needApproval"
+                  checked={needApproval}
+                  onCheckedChange={setNeedApproval}
+                  icon={UserCheck}
+                  title="Request Approval"
+                  description="Untuk E1, voucher, atau tanpa asuransi. Barcode terbit setelah disetujui SPV."
+                />
+              )}
             </div>
 
             {isDelivery && (
-              <div role="group" aria-label="Pengiriman ke customer" className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
+              <div role="group" aria-label="Pengiriman ke pelanggan" className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
                 <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <Truck className="size-4 text-primary" />
-                  Pengiriman ke customer
+                  Pengiriman ke pelanggan
                 </p>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor="address">Alamat kirim</Label>
+                    <Label htmlFor="address">
+                      Alamat kirim <AutofillMark show={addressAutofilled} />
+                    </Label>
                     <Input
                       id="address"
                       type="text"
@@ -524,34 +697,15 @@ export function SlipFormPage() {
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <dl className="flex flex-col gap-2 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">Pengiriman</dt>
-                  <dd className="font-medium text-foreground">{isDelivery ? "Delivery" : "Pickup"}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">
-                    Item ({items.length} item · {totalQuantity} pcs)
-                  </dt>
-                  <dd className="font-medium text-foreground">{formatRupiah(itemsSubtotal)}</dd>
-                </div>
-                {e1Discount > 0 && (
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted-foreground">Diskon E1</dt>
-                    <dd className="font-medium text-foreground">−{formatRupiah(e1Discount)}</dd>
-                  </div>
-                )}
-                {insuredLines.length > 0 && (
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted-foreground">Asuransi</dt>
-                    <dd className="font-medium text-foreground">{formatRupiah(insuranceSubtotal)}</dd>
-                  </div>
-                )}
-                {deliveryLine && (
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted-foreground">Ongkos kirim</dt>
-                    <dd className="font-medium text-foreground">{formatRupiah(estimateSubtotal(deliveryLine))}</dd>
-                  </div>
-                )}
+                <SummaryRow label="Pengiriman" value={isDelivery ? "Dikirim" : "Ambil di Toko"} />
+                <SummaryRow
+                  label={`Barang (${items.length} barang · ${totalQuantity} pcs)`}
+                  value={formatRupiah(itemsSubtotal)}
+                />
+                {e1Discount > 0 && <SummaryRow label="Diskon E1" value={`−${formatRupiah(e1Discount)}`} />}
+                {insuredLines.length > 0 && <SummaryRow label="Asuransi" value={formatRupiah(insuranceSubtotal)} />}
+                {deliveryLine && <SummaryRow label="Ongkos kirim" value={formatRupiah(estimateSubtotal(deliveryLine))} />}
+                {vouchers.length > 0 && <SummaryRow label="Voucher" value={formatRupiah(voucherTotal)} />}
                 <div className="flex items-center justify-between gap-3 border-t border-input pt-3">
                   <dt className="font-semibold text-foreground">Total belanja</dt>
                   <dd className="text-lg font-bold text-foreground">{formatRupiah(totalEstimated)}</dd>

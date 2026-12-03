@@ -36,7 +36,7 @@ export function removeIndentItem(rows, sku, remainingItemCount) {
 
 export function getIndentMissingRequirements(entries, today) {
   const missing = []
-  if (entries.some((entry) => !entry.sku)) missing.push("item indent")
+  if (entries.some((entry) => !entry.sku)) missing.push("barang inden")
   if (entries.some((entry) => !entry.supplierPic.trim())) missing.push("PIC supplier")
   if (entries.some((entry) => !entry.arrivalDate)) missing.push("tanggal datang")
   if (entries.some((entry) => entry.arrivalDate && entry.arrivalDate < today)) missing.push("tanggal datang minimal hari ini")
