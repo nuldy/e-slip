@@ -80,7 +80,7 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
 
               <div className="flex flex-col gap-2">
                 <Label htmlFor={fieldId("contact")}>
-                  Kontak Supplier <span className="font-normal text-muted-foreground">(opsional)</span>
+                  Kontak Supplier
                 </Label>
                 <Input
                   id={fieldId("contact")}
@@ -89,6 +89,7 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
                   maxLength={20}
                   value={entry.supplierContact}
                   onChange={(e) => onChange(index, "supplierContact", e.target.value)}
+                  required
                 />
               </div>
 

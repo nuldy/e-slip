@@ -2,10 +2,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { formatRupiah } from "@/utils/formatters"
+import { INSURANCE_NUMBER_MAX_LENGTH } from "@/utils/insurance"
 import { Plus, ShieldOff, Trash2 } from "lucide-react"
 
-// Asuransi otomatis: qty mengikuti barang di atasnya; tombol hapus hanya ada bila diberi onRemove (persetujuan SPV)
-export function InsuranceItemRow({ line, subtotal, insuredItemName, onRemove }) {
+// Asuransi otomatis: qty mengikuti barang di atasnya; tombol hapus hanya ada bila diberi onRemove (SPV).
+// Nomor asuransi bisa diisi (onInsuranceNumberChange) atau hanya ditampilkan (insuranceNumber).
+export function InsuranceItemRow({ line, subtotal, insuredItemName, onRemove, insuranceNumber, onInsuranceNumberChange, insuranceNumberOptional = false }) {
   return (
     <tr className="border-t align-middle">
       <td className="px-3 py-2">
@@ -16,6 +18,23 @@ export function InsuranceItemRow({ line, subtotal, insuredItemName, onRemove }) 
             Asuransi
           </Badge>
         </div>
+        {onInsuranceNumberChange ? (
+          <Input
+            aria-label={`Nomor asuransi untuk ${insuredItemName}`}
+            placeholder={insuranceNumberOptional ? "No. asuransi (bisa diisi SPV)" : "No. asuransi"}
+            maxLength={INSURANCE_NUMBER_MAX_LENGTH}
+            value={insuranceNumber}
+            onChange={(e) => onInsuranceNumberChange(e.target.value)}
+            required={!insuranceNumberOptional}
+            className="mt-1.5 h-8 max-w-48 font-mono placeholder:font-sans"
+          />
+        ) : (
+          insuranceNumber && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              No. asuransi <span className="font-mono text-foreground">{insuranceNumber}</span>
+            </p>
+          )
+        )}
       </td>
       <td className="px-3 py-2 text-right">
         <p className="font-medium">{formatRupiah(line.effective_price)}</p>

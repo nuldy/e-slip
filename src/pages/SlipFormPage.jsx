@@ -46,7 +46,7 @@ import {
   keepAutoIndentItem,
   removeIndentItem,
 } from "@/utils/indent"
-import { getInsuranceLines } from "@/utils/insurance"
+import { getInsuranceLines, isValidInsuranceNumber, toInsuranceNumber } from "@/utils/insurance"
 import { isValidPhone, normalizePhone } from "@/utils/phone"
 import { estimateSubtotal, isValidQuantity } from "@/utils/slip"
 import { isSupervisor } from "@/utils/user"
@@ -56,13 +56,14 @@ import { CalendarClock, FileText, Trash2, Truck, UserCheck } from "lucide-react"
 const PHONE_FORMAT_MESSAGE = "No HP harus diawali 08 dan berisi 10–13 angka"
 
 // Urutan mengikuti langkah form: pelanggan, barang, lalu SPO (pengiriman) dan inden; masalah voucher SPV di akhir
-function getMissingRequirements({ phoneNumber, customerName, isDelivery, address, deliveryItemRequired, deliveryItem, items, insurancePending, indentEntries, today, problems }) {
+function getMissingRequirements({ phoneNumber, customerName, isDelivery, address, deliveryItemRequired, deliveryItem, items, insurancePending, missingInsuranceNumbers, indentEntries, today, problems }) {
   const missing = []
   if (!customerName.trim()) missing.push("nama pelanggan")
   if (!isValidPhone(phoneNumber)) missing.push("no HP pelanggan (08…, 10–13 angka)")
   if (items.length === 0) missing.push("minimal 1 barang")
   if (items.some((item) => !isValidQuantity(item.quantity))) missing.push("qty barang berupa bilangan bulat minimal 1")
   if (insurancePending) missing.push("data asuransi")
+  missing.push(...missingInsuranceNumbers.map((itemName) => `nomor asuransi ${itemName}`))
   if (isDelivery && !address.trim()) missing.push("alamat kirim")
   if (deliveryItemRequired && !deliveryItem) missing.push("ongkos kirim")
   missing.push(...getIndentMissingRequirements(indentEntries, today))
@@ -166,6 +167,7 @@ export function SlipFormPage() {
   const [indentRows, setIndentRows] = useState(() => [createIndentRow()])
   const [items, setItems] = useState([])
   const [removedInsuranceSkus, setRemovedInsuranceSkus] = useState(() => new Set())
+  const [insuranceNumbers, setInsuranceNumbers] = useState({})
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
@@ -186,9 +188,13 @@ export function SlipFormPage() {
   const insuranceTiers = useInsuranceTiers(items.length > 0)
   const insuranceLines = getInsuranceLines(pricedItems, insuranceTiers.tiers)
   const isInsuranceRemoved = (sku) => removedInsuranceSkus.has(sku) && insuranceLines.has(sku)
-  const insuredLines = items
-    .filter((item) => insuranceLines.has(item.sku) && !isInsuranceRemoved(item.sku))
-    .map((item) => insuranceLines.get(item.sku))
+  const insuredItems = items.filter((item) => insuranceLines.has(item.sku) && !isInsuranceRemoved(item.sku))
+  const insuredLines = insuredItems.map((item) => insuranceLines.get(item.sku))
+  // Slip yang minta persetujuan boleh tanpa nomor asuransi; SPV menghapus AUM-nya atau melengkapi nomornya
+  const insuranceNumberRequired = supervisor || !needApproval
+  const missingInsuranceNumbers = insuranceNumberRequired
+    ? insuredItems.filter((item) => !isValidInsuranceNumber(insuranceNumbers[item.sku])).map((item) => item.item_name)
+    : []
   const insurancePending = items.length > 0 && (insuranceTiers.loading || Boolean(insuranceTiers.error))
 
   const storeVouchers = useStoreVouchers(supervisor && items.length > 0)
@@ -219,6 +225,7 @@ export function SlipFormPage() {
     deliveryItem,
     items,
     insurancePending,
+    missingInsuranceNumbers,
     indentEntries,
     today,
     problems,
@@ -327,6 +334,7 @@ export function SlipFormPage() {
           ...getIndentPayload(indentEntries, item.sku),
           ...getE1Payload(item),
           ...(isInsuranceRemoved(item.sku) ? { skip_insurance: true } : {}),
+          ...(insuredItems.includes(item) ? { insurance_number: (insuranceNumbers[item.sku] ?? "").trim() || null } : {}),
         })),
         vouchers: voucherLines.payload,
       })
@@ -527,6 +535,11 @@ export function SlipFormPage() {
                               line={insuranceLines.get(item.sku)}
                               subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
                               insuredItemName={item.item_name}
+                              insuranceNumber={insuranceNumbers[item.sku] ?? ""}
+                              insuranceNumberOptional={!insuranceNumberRequired}
+                              onInsuranceNumberChange={(value) =>
+                                setInsuranceNumbers((prev) => ({ ...prev, [item.sku]: toInsuranceNumber(value) }))
+                              }
                               onRemove={
                                 supervisor
                                   ? () => setRemovedInsuranceSkus((prev) => toggleSku(prev, item.sku, true))

@@ -307,7 +307,7 @@ export function SlipDetailPage() {
               <TableHeader className="bg-muted/70 border-b">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-6">SKU</TableHead>
-                  <TableHead className="px-6">Nama Barang</TableHead>
+                  <TableHead className="px-6">Barang</TableHead>
                   <TableHead className="px-6 text-right">Qty</TableHead>
                   <TableHead className="px-6 text-right">{returnSlip ? "Harga Retur" : "NSP/PSP"}</TableHead>
                   {hasE1Items && <TableHead className="px-6 text-right">Diskon E1</TableHead>}
@@ -330,6 +330,11 @@ export function SlipDetailPage() {
                           <Badge variant="secondary" className="font-normal">
                             Asuransi
                           </Badge>
+                        )}
+                        {item.insurance_number && (
+                          <span className="text-xs text-muted-foreground">
+                            No. <span className="font-mono text-foreground">{item.insurance_number}</span>
+                          </span>
                         )}
                         {isE1Item(item) && (
                           <Badge variant="secondary" className="font-normal">
