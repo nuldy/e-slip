@@ -33,7 +33,8 @@ function buildUrl(path, query) {
   return `${API_BASE_URL}${path}${queryString ? `?${queryString}` : ""}`
 }
 
-export async function apiRequest(path, { method = "GET", body, query, auth = true, storeCode } = {}) {
+// responseType "blob" untuk unduhan file seperti invoice PDF
+export async function apiRequest(path, { method = "GET", body, query, auth = true, storeCode, responseType = "json" } = {}) {
   const headers = {}
   if (body !== undefined) headers["Content-Type"] = "application/json"
 
@@ -58,6 +59,10 @@ export async function apiRequest(path, { method = "GET", body, query, auth = tru
       "Gagal terhubung ke server backend. Pastikan server backend sedang berjalan.",
       { code: "NETWORK_ERROR", cause: error }
     )
+  }
+
+  if (responseType === "blob" && response.ok) {
+    return response.blob()
   }
 
   const result = await response.json().catch(() => null)

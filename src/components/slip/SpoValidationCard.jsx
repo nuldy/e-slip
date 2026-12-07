@@ -40,7 +40,7 @@ export function SpoValidationCard({ slip, onConfirmed }) {
       <CardHeader>
         <CardTitle className="text-base font-bold">Validasi SPO</CardTitle>
         <CardDescription>
-          Masukkan nomor SPO dan cocokkan dengan item E-Slip.
+          Masukkan nomor SPO dan cocokkan dengan barang E-Slip.
         </CardDescription>
       </CardHeader>
 
@@ -67,7 +67,7 @@ export function SpoValidationCard({ slip, onConfirmed }) {
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
-            Item E-Slip tidak dapat diubah. Jika tidak sesuai dengan SPO, buat E-Slip baru.
+            Barang E-Slip tidak dapat diubah. Jika tidak sesuai dengan SPO, buat E-Slip baru.
           </p>
           <Button type="button" onClick={handleConfirm} disabled={!canConfirm} className="cursor-pointer gap-1.5">
             {submitting && <Loader2 className="size-4 animate-spin" />}

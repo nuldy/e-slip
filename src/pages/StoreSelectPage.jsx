@@ -7,10 +7,10 @@ import { StoreAccessNotice } from "@/components/layout/StoreAccessNotice"
 import { useAuth } from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
 import { getLastStore } from "@/services/tokenStorage"
-import { getHomePath, getUserStores, isSameStore } from "@/utils/user"
+import { getHomePath, getStoreName, getUserStores, isSameStore } from "@/utils/user"
 import { ChevronRight, Store } from "lucide-react"
 
-function StoreOption({ storeCode, label, onSelect }) {
+function StoreOption({ storeCode, storeName, label, onSelect }) {
   return (
     <button
       type="button"
@@ -23,7 +23,10 @@ function StoreOption({ storeCode, label, onSelect }) {
       <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
         <Store className="size-5" />
       </span>
-      <span className="flex-1 text-sm font-semibold text-foreground">Toko {storeCode}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-sm font-semibold text-foreground">{storeName ?? `Toko ${storeCode}`}</span>
+        {storeName && <span className="text-xs text-muted-foreground">Kode toko {storeCode}</span>}
+      </span>
       {label && (
         <Badge variant="secondary" className="font-normal">
           {label}
@@ -82,6 +85,7 @@ export function StoreSelectPage() {
               <li key={store}>
                 <StoreOption
                   storeCode={store}
+                  storeName={getStoreName(user, store)}
                   label={isSameStore(store, markedStore) ? markLabel : null}
                   onSelect={() => handleSelect(store)}
                 />

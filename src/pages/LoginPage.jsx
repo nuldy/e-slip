@@ -82,12 +82,12 @@ export function LoginPage() {
             )}
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="username">Username</Label>
+              <Label htmlFor="username">NIK</Label>
               <Input
                 id="username"
                 type="text"
                 autoComplete="username"
-                placeholder="Username"
+                placeholder="NIK"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
@@ -95,12 +95,12 @@ export function LoginPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">Kata Sandi</Label>
               <Input
                 id="password"
                 type="password"
                 autoComplete="current-password"
-                placeholder="Password"
+                placeholder="Kata sandi"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

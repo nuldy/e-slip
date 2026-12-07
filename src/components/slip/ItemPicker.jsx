@@ -3,9 +3,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { getCatalogItems } from "@/services/itemService"
-import { formatRupiah } from "@/utils/formatters"
-// E1 nonaktif sementara (revisi 2026-11-19)
-// import { formatPercent } from "@/utils/formatters"
+import { formatPercent, formatRupiah } from "@/utils/formatters"
 import { Loader2, Plus, Search } from "lucide-react"
 
 const SEARCH_DELAY_MS = 300
@@ -84,8 +82,8 @@ export function ItemPicker({ onSelect, selectedQuantities = {} }) {
         aria-expanded={open}
         aria-controls={listboxId}
         aria-autocomplete="list"
-        aria-label="Cari item"
-        placeholder="Cari SKU atau nama item, lalu klik untuk menambahkan"
+        aria-label="Cari barang"
+        placeholder="Cari SKU atau nama barang, lalu klik untuk menambahkan"
         value={search}
         onChange={(e) => {
           setSearch(e.target.value)
@@ -107,13 +105,13 @@ export function ItemPicker({ onSelect, selectedQuantities = {} }) {
           {loading ? (
             <div className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
-              Memuat item...
+              Memuat barang...
             </div>
           ) : result.error ? (
             <p className="px-3 py-3 text-sm text-destructive">{result.error.message}</p>
           ) : items.length === 0 ? (
             <p className="px-3 py-3 text-sm text-muted-foreground">
-              {debouncedSearch ? `Tidak ada item yang cocok dengan "${debouncedSearch}"` : "Belum ada item."}
+              {debouncedSearch ? `Tidak ada barang yang cocok dengan "${debouncedSearch}"` : "Belum ada barang."}
             </p>
           ) : (
             items.map((item, index) => {
@@ -136,12 +134,11 @@ export function ItemPicker({ onSelect, selectedQuantities = {} }) {
                     <p className="font-mono text-xs text-muted-foreground">{item.sku}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {/* E1 nonaktif sementara (revisi 2026-11-19)
                     {Boolean(item.e1_percent_discount) && (
                       <Badge variant="outline" className="font-normal">
                         E1 −{formatPercent(item.e1_percent_discount)}
                       </Badge>
-                    )} */}
+                    )}
                     {inSlip && (
                       <Badge variant="secondary" className="font-normal">
                         {inSlip} di slip

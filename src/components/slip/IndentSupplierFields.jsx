@@ -19,13 +19,13 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
           <div key={entry.key} className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
             <div className="flex flex-col gap-2">
               <div className="flex min-h-6 items-center justify-between gap-2">
-                <Label htmlFor={items.length > 1 ? fieldId("item") : undefined}>Item indent</Label>
+                <Label htmlFor={items.length > 1 ? fieldId("item") : undefined}>Barang inden</Label>
                 {index > 0 && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`Hapus item indent ke-${index + 1}`}
+                    aria-label={`Hapus barang inden ke-${index + 1}`}
                     onClick={() => onRemove(index)}
                     className="cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
@@ -35,7 +35,7 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
               </div>
 
               {items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Tambahkan item terlebih dahulu.</p>
+                <p className="text-sm text-muted-foreground">Tambahkan barang terlebih dahulu.</p>
               ) : singleItem ? (
                 <p className="text-sm">
                   <span className="font-medium text-foreground">{singleItem.item_name}</span>
@@ -51,7 +51,7 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
                     className="h-9 w-full min-w-0 cursor-pointer appearance-none truncate rounded-md border border-input bg-card py-1 pr-8 pl-2.5 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30"
                   >
                     <option value="" disabled>
-                      Pilih item yang di-indent
+                      Pilih barang yang diinden
                     </option>
                     {options.map((item) => (
                       <option key={item.sku} value={item.sku}>
@@ -111,7 +111,7 @@ export function IndentSupplierFields({ items, entries, today, onChange, onAdd, o
       {canAddRow && (
         <Button type="button" variant="outline" size="sm" onClick={onAdd} className="cursor-pointer gap-1.5 self-start">
           <Plus className="size-4" />
-          Tambah item indent
+          Tambah barang inden
         </Button>
       )}
     </div>
