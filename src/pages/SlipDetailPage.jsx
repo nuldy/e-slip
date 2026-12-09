@@ -157,6 +157,7 @@ export function SlipDetailPage() {
   const rejected = approvalLog?.new_status === "Rejected"
   const approvalRemarks = approvalLog && !rejected ? getApprovalRemarks(approvalLog) : null
   const freshSlip = isFreshSlip(slip)
+  const slipFeatures = getDivisionConfig(slip?.division).features
 
   return (
     <div className="w-full space-y-6">
@@ -263,14 +264,16 @@ export function SlipDetailPage() {
             <CardContent className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               <InfoField label="Nama pelanggan">{slip.customer_name}</InfoField>
               <InfoField label="No HP">{slip.customer_phone}</InfoField>
-              {!freshSlip && (
+              {slipFeatures.spo && (
                 <>
                   <InfoField label="Alamat kirim">{slip.shipping_address}</InfoField>
                   <InfoField label="SPO">{slip.is_spo ? `Ya · ${slip.spo_number}` : "Tidak"}</InfoField>
-                  <InfoField label="Inden Supplier">
-                    {indentItems.length > 0 ? `Ya · ${indentItems.length} barang` : "Tidak"}
-                  </InfoField>
                 </>
+              )}
+              {slipFeatures.indent && (
+                <InfoField label="Inden Supplier">
+                  {indentItems.length > 0 ? `Ya · ${indentItems.length} barang` : "Tidak"}
+                </InfoField>
               )}
               <InfoField label="Dibuat oleh">
                 <SlipCreator slip={slip} withNik />

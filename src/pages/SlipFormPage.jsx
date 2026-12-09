@@ -49,6 +49,7 @@ import {
 import { getInsuranceLines, isValidInsuranceNumber, toInsuranceNumber } from "@/utils/insurance"
 import { isValidPhone, normalizePhone } from "@/utils/phone"
 import { estimateSubtotal, isValidQuantity } from "@/utils/slip"
+import { getDivisionConfig, getUserDivision } from "@/utils/division"
 import { isSupervisor } from "@/utils/user"
 import { getVoucherGroupTotals, getVoucherLineProblems, isVoucherAvailable } from "@/utils/voucher"
 import { CalendarClock, FileText, Trash2, Truck, UserCheck } from "lucide-react"
@@ -154,6 +155,9 @@ export function SlipFormPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const supervisor = isSupervisor(user)
+  const features = getDivisionConfig(getUserDivision(user)).features
+  const canRequestApproval = features.approval && !supervisor
+  const hasOptions = features.spo || features.indent || canRequestApproval
 
   const [phoneNumber, setPhoneNumber] = useState("")
   const [phoneTouched, setPhoneTouched] = useState(false)
@@ -185,7 +189,7 @@ export function SlipFormPage() {
   const pricedItems = items.map(withE1Price)
 
   // Baris asuransi hanya pratinjau dan tidak ikut payload; backend yang menambahkannya saat E-Slip disimpan
-  const insuranceTiers = useInsuranceTiers(items.length > 0)
+  const insuranceTiers = useInsuranceTiers(features.insurance && items.length > 0)
   const insuranceLines = getInsuranceLines(pricedItems, insuranceTiers.tiers)
   const isInsuranceRemoved = (sku) => removedInsuranceSkus.has(sku) && insuranceLines.has(sku)
   const insuredItems = items.filter((item) => insuranceLines.has(item.sku) && !isInsuranceRemoved(item.sku))
@@ -617,90 +621,96 @@ export function SlipFormPage() {
             )}
           </FormSection>
 
-          <FormSection
-            step={3}
-            title="Opsi Tambahan"
-            description="Centang bila berlaku. Tanpa SPO, barang diambil pelanggan di toko."
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <ChoiceCard
-                id="hasSpo"
-                checked={hasSpo}
-                onCheckedChange={setHasSpo}
-                icon={FileText}
-                title="SPO"
-                description="Barang dikirim ke alamat pelanggan. Nomor SPO divalidasi di halaman detail; barcode terbit setelah SPO valid."
-              />
-              <ChoiceCard
-                id="isIndent"
-                checked={isIndent}
-                onCheckedChange={setIsIndent}
-                icon={CalendarClock}
-                title="Inden Supplier"
-                description="Stok di toko hanya unit display, barang dipesan ke supplier."
-              />
-              {!supervisor && (
-                <ChoiceCard
-                  id="needApproval"
-                  checked={needApproval}
-                  onCheckedChange={setNeedApproval}
-                  icon={UserCheck}
-                  title="Request Approval"
-                  description="Untuk E1, voucher, atau tanpa asuransi. Barcode terbit setelah disetujui SPV."
-                />
-              )}
-            </div>
+          {hasOptions && (
+            <FormSection
+              step={3}
+              title="Opsi Tambahan"
+              description="Centang bila berlaku. Tanpa SPO, barang diambil pelanggan di toko."
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                {features.spo && (
+                  <ChoiceCard
+                    id="hasSpo"
+                    checked={hasSpo}
+                    onCheckedChange={setHasSpo}
+                    icon={FileText}
+                    title="SPO"
+                    description="Barang dikirim ke alamat pelanggan. Nomor SPO divalidasi di halaman detail; barcode terbit setelah SPO valid."
+                  />
+                )}
+                {features.indent && (
+                  <ChoiceCard
+                    id="isIndent"
+                    checked={isIndent}
+                    onCheckedChange={setIsIndent}
+                    icon={CalendarClock}
+                    title="Inden Supplier"
+                    description="Stok di toko hanya unit display, barang dipesan ke supplier."
+                  />
+                )}
+                {canRequestApproval && (
+                  <ChoiceCard
+                    id="needApproval"
+                    checked={needApproval}
+                    onCheckedChange={setNeedApproval}
+                    icon={UserCheck}
+                    title="Request Approval"
+                    description="Untuk E1, voucher, atau tanpa asuransi. Barcode terbit setelah disetujui SPV."
+                  />
+                )}
+              </div>
 
-            {isDelivery && (
-              <div role="group" aria-label="Pengiriman ke pelanggan" className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
-                <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <Truck className="size-4 text-primary" />
-                  Pengiriman ke pelanggan
-                </p>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="address">
-                      Alamat kirim <AutofillMark show={addressAutofilled} />
-                    </Label>
-                    <Input
-                      id="address"
-                      type="text"
-                      placeholder="Alamat lengkap"
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      required
-                      className="bg-card"
-                    />
-                  </div>
+              {isDelivery && (
+                <div role="group" aria-label="Pengiriman ke pelanggan" className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <Truck className="size-4 text-primary" />
+                    Pengiriman ke pelanggan
+                  </p>
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="address">
+                        Alamat kirim <AutofillMark show={addressAutofilled} />
+                      </Label>
+                      <Input
+                        id="address"
+                        type="text"
+                        placeholder="Alamat lengkap"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        required
+                        className="bg-card"
+                      />
+                    </div>
 
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="deliveryItem">Ongkos kirim</Label>
-                    <DeliveryItemSelect
-                      id="deliveryItem"
-                      items={deliveryOptions.items}
-                      loading={deliveryOptions.loading}
-                      error={deliveryOptions.error}
-                      onRetry={deliveryOptions.reload}
-                      value={deliveryItem?.sku ?? ""}
-                      onChange={setDeliveryItemSku}
-                      required={deliveryItemRequired}
-                    />
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="deliveryItem">Ongkos kirim</Label>
+                      <DeliveryItemSelect
+                        id="deliveryItem"
+                        items={deliveryOptions.items}
+                        loading={deliveryOptions.loading}
+                        error={deliveryOptions.error}
+                        onRetry={deliveryOptions.reload}
+                        value={deliveryItem?.sku ?? ""}
+                        onChange={setDeliveryItemSku}
+                        required={deliveryItemRequired}
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {isIndent && (
-              <IndentSupplierFields
-                items={items}
-                entries={indentEntries}
-                today={today}
-                onChange={updateIndentRow}
-                onAdd={addIndentRow}
-                onRemove={removeIndentRow}
-              />
-            )}
-          </FormSection>
+              {isIndent && (
+                <IndentSupplierFields
+                  items={items}
+                  entries={indentEntries}
+                  today={today}
+                  onChange={updateIndentRow}
+                  onAdd={addIndentRow}
+                  onRemove={removeIndentRow}
+                />
+              )}
+            </FormSection>
+          )}
         </div>
 
         <aside className="lg:sticky lg:top-24">

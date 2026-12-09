@@ -6,6 +6,9 @@ export const SLIP_STATUSES = ["Need Approval", "Confirm", "Open", "Locked", "Pai
 // Booking Fresh: Partially Paid = DP sudah dibayar di kasir, menunggu pelunasan saat pengambilan barang
 export const FRESH_SLIP_STATUSES = ["Confirm", "Open", "Partially Paid", "Locked", "Paid", "Expired"]
 
+// TLTH tanpa SPO dan persetujuan SPV, jadi tidak pernah Confirm, Need Approval, atau Rejected
+export const TLTH_SLIP_STATUSES = ["Open", "Locked", "Paid", "Expired", "Cancelled", "Returned"]
+
 // Status yang masih bisa diproses kasir POS; Locked tetap aktif agar kasir bisa scan ulang
 const BARCODE_ACTIVE_STATUSES = ["Open", "Locked", "Partially Paid"]
 
