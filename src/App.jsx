@@ -10,7 +10,7 @@ import { LoginPage } from "@/pages/LoginPage"
 import { SlipListPage } from "@/pages/SlipListPage"
 import { SlipFormPage } from "@/pages/SlipFormPage"
 import { SlipDetailPage } from "@/pages/SlipDetailPage"
-import { DIVISIONS } from "@/utils/division"
+import { DIVISIONS, getUserDivision } from "@/utils/division"
 import { isSupervisor } from "@/utils/user"
 
 // Halaman Pilih Toko hanya dibuka akun multi-toko, jadi dimuat terpisah agar bundle utama tidak bertambah
@@ -49,12 +49,12 @@ export function App() {
 
         <Route element={<StoreRoute />}>
           <Route element={<MainLayout />}>
-            <Route element={<DivisionRoute division={DIVISIONS.ELPRO} />}>
-              <Route path="/slips" element={<SlipListPage division={DIVISIONS.ELPRO} />} />
+            <Route element={<DivisionRoute divisions={[DIVISIONS.ELPRO, DIVISIONS.TLTH]} />}>
+              <Route path="/slips" element={<SlipListPage division={getUserDivision(user)} />} />
               <Route path="/slips/new" element={<SlipFormPage key={activeStore} />} />
             </Route>
 
-            <Route element={<DivisionRoute division={DIVISIONS.FRESH} />}>
+            <Route element={<DivisionRoute divisions={[DIVISIONS.FRESH]} />}>
               <Route path="/fresh/slips" element={<SlipListPage division={DIVISIONS.FRESH} />} />
               <Route
                 path="/fresh/slips/new"

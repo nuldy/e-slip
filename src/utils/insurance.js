@@ -1,3 +1,16 @@
+// Aturan sama dengan backend: huruf, angka, atau tanda hubung, maksimal 10 karakter
+const INSURANCE_NUMBER_PATTERN = /^[A-Za-z0-9-]{1,10}$/
+export const INSURANCE_NUMBER_MAX_LENGTH = 10
+
+export function isValidInsuranceNumber(value) {
+  return INSURANCE_NUMBER_PATTERN.test(String(value ?? "").trim())
+}
+
+// Karakter di luar aturan dibuang saat diketik agar isian selalu valid
+export function toInsuranceNumber(value) {
+  return String(value ?? "").replace(/[^A-Za-z0-9-]/g, "").slice(0, INSURANCE_NUMBER_MAX_LENGTH)
+}
+
 // Aturan pencocokan sama dengan backend: kategori dari katalog, harga final per unit dibulatkan ke rupiah penuh
 function findInsuranceTier(tiers, item) {
   const price = Math.round(Number(item.effective_price))

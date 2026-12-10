@@ -157,6 +157,7 @@ export function SlipDetailPage() {
   const rejected = approvalLog?.new_status === "Rejected"
   const approvalRemarks = approvalLog && !rejected ? getApprovalRemarks(approvalLog) : null
   const freshSlip = isFreshSlip(slip)
+  const slipFeatures = getDivisionConfig(slip?.division).features
 
   return (
     <div className="w-full space-y-6">
@@ -263,14 +264,16 @@ export function SlipDetailPage() {
             <CardContent className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               <InfoField label="Nama pelanggan">{slip.customer_name}</InfoField>
               <InfoField label="No HP">{slip.customer_phone}</InfoField>
-              {!freshSlip && (
+              {slipFeatures.spo && (
                 <>
                   <InfoField label="Alamat kirim">{slip.shipping_address}</InfoField>
                   <InfoField label="SPO">{slip.is_spo ? `Ya · ${slip.spo_number}` : "Tidak"}</InfoField>
-                  <InfoField label="Inden Supplier">
-                    {indentItems.length > 0 ? `Ya · ${indentItems.length} barang` : "Tidak"}
-                  </InfoField>
                 </>
+              )}
+              {slipFeatures.indent && (
+                <InfoField label="Inden Supplier">
+                  {indentItems.length > 0 ? `Ya · ${indentItems.length} barang` : "Tidak"}
+                </InfoField>
               )}
               <InfoField label="Dibuat oleh">
                 <SlipCreator slip={slip} withNik />
@@ -307,7 +310,7 @@ export function SlipDetailPage() {
               <TableHeader className="bg-muted/70 border-b">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-6">SKU</TableHead>
-                  <TableHead className="px-6">Nama Barang</TableHead>
+                  <TableHead className="px-6">Barang</TableHead>
                   <TableHead className="px-6 text-right">Qty</TableHead>
                   <TableHead className="px-6 text-right">{returnSlip ? "Harga Retur" : "NSP/PSP"}</TableHead>
                   {hasE1Items && <TableHead className="px-6 text-right">Diskon E1</TableHead>}
@@ -330,6 +333,11 @@ export function SlipDetailPage() {
                           <Badge variant="secondary" className="font-normal">
                             Asuransi
                           </Badge>
+                        )}
+                        {item.insurance_number && (
+                          <span className="text-xs text-muted-foreground">
+                            No. <span className="font-mono text-foreground">{item.insurance_number}</span>
+                          </span>
                         )}
                         {isE1Item(item) && (
                           <Badge variant="secondary" className="font-normal">
