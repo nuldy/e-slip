@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { NativeSelect } from "@/components/ui/native-select"
 import {
   Table,
   TableHeader,
@@ -15,12 +16,17 @@ import {
 import { LoadingState } from "@/components/common/LoadingState"
 import { ErrorState } from "@/components/common/ErrorState"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
+import { InvoiceButton } from "@/components/slip/InvoiceButton"
+import { SlipCreator } from "@/components/slip/SlipCreator"
 import { useAuth } from "@/hooks/useAuth"
+import { useSlipCreators } from "@/hooks/useSlipCreators"
 import { cn } from "@/lib/utils"
 import { getSlips } from "@/services/slipService"
 import { formatDateTime, formatRupiah } from "@/utils/formatters"
-import { SLIP_STATUSES, isReturnSlip } from "@/utils/slip"
-import { isSupervisor } from "@/utils/user"
+import { isReturnSlip } from "@/utils/slip"
+import { getStoreLabel, isSupervisor } from "@/utils/user"
+import { DIVISIONS, getDivisionConfig } from "@/utils/division"
+import { getFreshAmountNote } from "@/utils/fresh"
 import { ChevronLeft, ChevronRight, Plus, ReceiptText, Search } from "lucide-react"
 
 const PAGE_SIZE = 10
@@ -28,26 +34,33 @@ const PAGE_SIZE = 10
 const headClass = "py-4 px-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
 
 // Filter disimpan di query string URL agar tetap ada saat kembali dari halaman detail
-export function SlipListPage() {
+export function SlipListPage({ division }) {
   const { user, activeStore } = useAuth()
+  const config = getDivisionConfig(division)
+  const isFresh = division === DIVISIONS.FRESH
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const page = Math.max(1, parseInt(searchParams.get("page"), 10) || 1)
   const status = searchParams.get("status") || ""
   const search = searchParams.get("search") || ""
+  const createdBy = searchParams.get("created_by") || ""
+  const supervisor = isSupervisor(user)
+  const showCreator = supervisor && !isFresh
+  const creators = useSlipCreators(showCreator, activeStore)
+  const currentUserId = String(user?.id ?? "")
 
   const [searchInput, setSearchInput] = useState(search)
   const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState({ key: null, data: null, error: null })
   const listedStoreRef = useRef(activeStore)
 
-  const requestKey = `${page}|${status}|${search}|${activeStore || ""}|${reloadCount}`
+  const requestKey = `${page}|${status}|${search}|${createdBy}|${activeStore || ""}|${reloadCount}`
   const loading = result.key !== requestKey
 
   useEffect(() => {
     let active = true
-    getSlips({ page, limit: PAGE_SIZE, status, search })
+    getSlips({ page, limit: PAGE_SIZE, status, search, createdBy })
       .then((data) => {
         if (active) setResult({ key: requestKey, data, error: null })
       })
@@ -57,7 +70,7 @@ export function SlipListPage() {
     return () => {
       active = false
     }
-  }, [requestKey, page, status, search])
+  }, [requestKey, page, status, search, createdBy])
 
   // Ganti toko kembali ke halaman 1 (filter tetap); saat kembali dari detail halaman tidak di-reset karena tokonya sama
   useEffect(() => {
@@ -87,8 +100,8 @@ export function SlipListPage() {
 
   const slips = result.data?.slips ?? []
   const pagination = result.data?.pagination
-  const hasFilters = Boolean(status || search)
-  const supervisor = isSupervisor(user)
+  const hasFilters = Boolean(status || search || createdBy)
+  const columnCount = isFresh ? 7 : 6
 
   return (
     <div className="w-full space-y-6">
@@ -97,21 +110,21 @@ export function SlipListPage() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xl font-bold tracking-tight text-foreground">
-                Daftar E-Slip
+                {config.listTitle}
               </h2>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Kelola dan pantau seluruh transaksi e-slip untuk toko {user?.store_code}
+              Kelola dan pantau seluruh transaksi e-slip untuk toko {getStoreLabel(user, activeStore)}
             </p>
           </div>
 
-          {!supervisor && (
+          {(!supervisor || !isFresh) && (
             <Button
-              onClick={() => navigate("/slips/new")}
+              onClick={() => navigate(config.createPath)}
               className="gap-2 cursor-pointer w-full sm:w-auto font-medium"
             >
               <Plus className="size-4" />
-              Buat E-Slip
+              {config.createLabel}
             </Button>
           )}
         </div>
@@ -127,7 +140,7 @@ export function SlipListPage() {
           >
             Semua
           </Button>
-          {SLIP_STATUSES.map((value) => (
+          {config.statuses.map((value) => (
             <Button
               key={value}
               size="sm"
@@ -140,18 +153,39 @@ export function SlipListPage() {
           ))}
         </div>
 
-        <form onSubmit={handleSearchSubmit} className="flex w-full gap-2 lg:w-96">
-          <Input
-            type="search"
-            placeholder="Cari no. slip, nama, atau no HP"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-          <Button type="submit" variant="outline" className="cursor-pointer gap-1.5">
-            <Search className="size-4" />
-            Cari
-          </Button>
-        </form>
+        <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+          {showCreator && (
+            <div className="sm:w-52">
+              <NativeSelect
+                aria-label="Dibuat oleh"
+                value={createdBy}
+                onChange={(e) => updateParams({ created_by: e.target.value })}
+              >
+                <option value="">Semua pembuat</option>
+                <option value={currentUserId}>Dibuat oleh saya</option>
+                {creators
+                  .filter((creator) => creator.user_id !== currentUserId)
+                  .map((creator) => (
+                    <option key={creator.user_id} value={creator.user_id}>
+                      {creator.role === "spv" ? `${creator.name} (SPV)` : creator.name}
+                    </option>
+                  ))}
+              </NativeSelect>
+            </div>
+          )}
+          <form onSubmit={handleSearchSubmit} className="flex w-full gap-2 lg:w-96">
+            <Input
+              type="search"
+              placeholder="Cari no. slip, nama, atau no HP"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <Button type="submit" variant="outline" className="cursor-pointer gap-1.5">
+              <Search className="size-4" />
+              Cari
+            </Button>
+          </form>
+        </div>
       </div>
 
       <div className="w-full overflow-hidden rounded-xl border bg-card shadow-xs">
@@ -164,18 +198,20 @@ export function SlipListPage() {
             <TableHeader className="bg-muted/70 border-b">
               <TableRow className="hover:bg-transparent border-b">
                 <TableHead className={headClass}>No. Slip</TableHead>
-                <TableHead className={headClass}>Customer</TableHead>
+                {isFresh && <TableHead className={`${headClass} text-center`}>Antrean</TableHead>}
+                <TableHead className={headClass}>Pelanggan</TableHead>
                 <TableHead className={`${headClass} text-right`}>Total Belanja</TableHead>
                 <TableHead className={`${headClass} text-center`}>Status</TableHead>
-                <TableHead className={headClass}>Dibuat</TableHead>
-                <TableHead className={headClass}>Trx Number</TableHead>
+                <TableHead className={headClass}>{showCreator ? "Dibuat oleh" : "Dibuat"}</TableHead>
+                {!isFresh && <TableHead className={headClass}>No. Transaksi</TableHead>}
+                {isFresh && <TableHead className={`${headClass} text-center`}>Aksi</TableHead>}
               </TableRow>
             </TableHeader>
 
             <TableBody>
               {slips.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
+                  <TableCell colSpan={columnCount} className="py-12 text-center text-muted-foreground">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <ReceiptText className="size-8 text-muted-foreground/40" />
                       {hasFilters ? (
@@ -184,9 +220,9 @@ export function SlipListPage() {
                         <>
                           <p className="font-medium text-base">Belum ada e-slip</p>
                           <p className="text-sm text-muted-foreground">
-                            {supervisor
+                            {supervisor && isFresh
                               ? "E-Slip yang dibuat sales di toko ini akan tampil di sini."
-                              : 'Klik tombol "Buat E-Slip" untuk membuat pesanan baru.'}
+                              : `Klik tombol "${config.createLabel}" untuk membuat pesanan baru.`}
                           </p>
                         </>
                       )}
@@ -209,6 +245,11 @@ export function SlipListPage() {
                         {slip.slip_number}
                       </Link>
                     </TableCell>
+                    {isFresh && (
+                      <TableCell className="py-4 px-6 text-center text-lg font-bold text-brand">
+                        {slip.fresh?.queue_number ?? <span className="text-sm font-normal text-muted-foreground">-</span>}
+                      </TableCell>
+                    )}
                     <TableCell className="py-4 px-6 text-foreground/90 font-medium">
                       {slip.customer_name}
                     </TableCell>
@@ -221,6 +262,9 @@ export function SlipListPage() {
                       {isReturnSlip(slip)
                         ? `−${formatRupiah(slip.total_estimated)}`
                         : formatRupiah(slip.total_estimated)}
+                      {isFresh && getFreshAmountNote(slip) && (
+                        <p className="text-xs font-normal text-muted-foreground">{getFreshAmountNote(slip)}</p>
+                      )}
                     </TableCell>
                     <TableCell className="py-4 px-6 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -232,12 +276,29 @@ export function SlipListPage() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="py-4 px-6 text-sm text-muted-foreground">
-                      {formatDateTime(slip.created_at)}
+                    {/* Pembuat dan waktu dibuat satu kolom agar tabel SPV tidak melebar */}
+                    <TableCell className={cn("py-4 px-6 text-sm text-muted-foreground", showCreator && "max-w-64 whitespace-normal")}>
+                      {showCreator && (
+                        <p className="text-foreground">
+                          <SlipCreator slip={slip} isSelf={String(slip.created_by_user_id) === currentUserId} />
+                        </p>
+                      )}
+                      <p className={cn(showCreator && "text-xs")}>{formatDateTime(slip.created_at)}</p>
                     </TableCell>
-                    <TableCell className="py-4 px-6 font-mono text-sm text-foreground">
-                      {slip.pos_trx_number || "-"}
-                    </TableCell>
+                    {!isFresh && (
+                      <TableCell className="py-4 px-6 font-mono text-sm text-foreground">
+                        {slip.pos_trx_number || "-"}
+                      </TableCell>
+                    )}
+                    {isFresh && (
+                      <TableCell className="py-4 px-6 text-center">
+                        {slip.fresh?.invoice_available ? (
+                          <InvoiceButton slipNumber={slip.slip_number} />
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}

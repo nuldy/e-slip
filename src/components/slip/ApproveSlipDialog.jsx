@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Dialog,
   DialogClose,
@@ -10,12 +12,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { cn } from "@/lib/utils"
 import { approveSlip } from "@/services/slipService"
 import { formatRupiah } from "@/utils/formatters"
+import { countWords, normalizeSpaces } from "@/utils/text"
 
+// Batas sama dengan backend
+const REMARKS_MAX_WORDS = 30
+const REMARKS_MAX_LENGTH = 300
+
+// Catatan SPV wajib dan tetap tersimpan bila dialog ditutup lalu dibuka lagi
 export function ApproveSlipDialog({ open, onOpenChange, slip, payload, adjustments, total, onApproved }) {
+  const [remarks, setRemarks] = useState("")
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
+
+  const wordCount = countWords(remarks)
+  const tooManyWords = wordCount > REMARKS_MAX_WORDS
+  const remarksValid = wordCount > 0 && !tooManyWords
 
   function handleOpenChange(nextOpen) {
     if (submitting) return
@@ -28,7 +42,7 @@ export function ApproveSlipDialog({ open, onOpenChange, slip, payload, adjustmen
     setSubmitting(true)
 
     try {
-      onApproved(await approveSlip(slip.slip_number, payload))
+      onApproved(await approveSlip(slip.slip_number, { ...payload, remarks: normalizeSpaces(remarks) }))
     } catch (err) {
       setError(err.message || "Gagal menyetujui E-Slip")
       setSubmitting(false)
@@ -63,6 +77,31 @@ export function ApproveSlipDialog({ open, onOpenChange, slip, payload, adjustmen
           </div>
         </div>
 
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="approvalRemarks">Catatan</Label>
+            <span
+              id="approvalRemarksCount"
+              aria-live="polite"
+              className={cn("text-xs tabular-nums", tooManyWords ? "font-medium text-destructive" : "text-muted-foreground")}
+            >
+              {wordCount}/{REMARKS_MAX_WORDS} kata
+            </span>
+          </div>
+          <Textarea
+            id="approvalRemarks"
+            rows={3}
+            placeholder="Tulis Catatan"
+            autoFocus
+            maxLength={REMARKS_MAX_LENGTH}
+            value={remarks}
+            onChange={(e) => setRemarks(e.target.value)}
+            aria-invalid={tooManyWords || undefined}
+            aria-describedby="approvalRemarksCount"
+            disabled={submitting}
+          />
+        </div>
+
         {error && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
             {error}
@@ -73,7 +112,7 @@ export function ApproveSlipDialog({ open, onOpenChange, slip, payload, adjustmen
           <DialogClose disabled={submitting} className={buttonVariants({ variant: "outline" })}>
             Batal
           </DialogClose>
-          <Button onClick={handleApprove} disabled={submitting} className="cursor-pointer gap-1.5">
+          <Button onClick={handleApprove} disabled={submitting || !remarksValid} className="cursor-pointer gap-1.5">
             {submitting && <Loader2 className="size-4 animate-spin" />}
             {submitting ? "Menyetujui..." : "Setujui"}
           </Button>

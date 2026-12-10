@@ -1,5 +1,5 @@
 import { formatRupiah } from "@/utils/formatters"
-import { estimateSubtotal, isDeliveryItem } from "@/utils/slip"
+import { estimateSubtotal, isDeliveryItem, isValidQuantity } from "@/utils/slip"
 
 // Cakupan voucher dari backend: merek untuk barang bermerek sama, AUM untuk premi asuransi, ongkir untuk ongkos kirim, umum untuk semua slip
 export const VOUCHER_SCOPES = {
@@ -62,4 +62,17 @@ export function getVoucherGroupTotals(goodsLines, insuranceLines) {
   for (const line of insuranceLines) add(VOUCHER_SCOPES.INSURANCE, line)
 
   return totals
+}
+
+// Voucher umum selalu bisa dipilih; voucher lain hanya bila kelompoknya (merek, ongkir, asuransi) ada di slip
+export function isVoucherAvailable(voucher, groupTotals) {
+  return voucher.applies_to === VOUCHER_SCOPES.ALL || groupTotals.has(toVoucherGroup(voucher))
+}
+
+// Masalah voucher yang menghalangi simpan: qty tidak valid dan batas per kelompok
+export function getVoucherLineProblems(voucherLines, groupTotals) {
+  return [
+    voucherLines.some((line) => !isValidQuantity(line.quantity)) && "Qty voucher berupa bilangan bulat minimal 1",
+    ...getVoucherProblems(voucherLines.map((line) => ({ ...line, subtotal: estimateSubtotal(line) })), groupTotals),
+  ].filter(Boolean)
 }

@@ -5,12 +5,15 @@ import { isBarcodeActive } from "@/utils/slip"
 // Backend belum punya push/realtime, jadi status dari POS (Locked → Paid) diambil berkala
 const REFRESH_INTERVAL_MS = 5000
 
+// Pembayaran DP booking Fresh juga diberi notifikasi, karena nomor antrean baru terbit saat itu
+const PAYMENT_STATUSES = ["Paid", "Partially Paid"]
+
 // watchApproval: slip Need Approval ikut diperbarui agar hasil persetujuan SPV langsung terlihat oleh sales
 export function useSlipDetail(slipNumber, { watchApproval = false } = {}) {
   const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState({ key: null, slip: null, error: null })
   const [refreshFailed, setRefreshFailed] = useState(false)
-  const [paidSlipNumber, setPaidSlipNumber] = useState(null)
+  const [paymentEvent, setPaymentEvent] = useState(null)
   const lastStatusRef = useRef(null)
 
   const requestKey = `${slipNumber}|${reloadCount}`
@@ -56,7 +59,7 @@ export function useSlipDetail(slipNumber, { watchApproval = false } = {}) {
         lastStatusRef.current = data.status
         setRefreshFailed(false)
         setResult((prev) => ({ ...prev, slip: data }))
-        if (data.status === "Paid" && previousStatus !== "Paid") setPaidSlipNumber(slipNumber)
+        if (PAYMENT_STATUSES.includes(data.status) && previousStatus !== data.status) setPaymentEvent({ slipNumber, status: data.status })
       } catch {
         // Data terakhir tetap ditampilkan; 401 sudah ditangani apiClient (auto-logout)
         if (active) setRefreshFailed(true)
@@ -95,7 +98,7 @@ export function useSlipDetail(slipNumber, { watchApproval = false } = {}) {
     refreshFailed,
     reload: () => setReloadCount((n) => n + 1),
     replaceSlip,
-    paymentConfirmed: paidSlipNumber === slipNumber,
-    dismissPaymentConfirmed: () => setPaidSlipNumber(null),
+    paymentConfirmed: paymentEvent?.slipNumber === slipNumber,
+    dismissPaymentConfirmed: () => setPaymentEvent(null),
   }
 }

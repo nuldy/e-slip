@@ -26,17 +26,17 @@ export function SpoItemChecks({ spo, checks }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2.5 text-sm">
         <p>
           <span className="font-semibold text-foreground">SPO {spo.spo_number}</span>
-          <span className="text-muted-foreground"> · {spo.total_items} item · {spo.total_quantity} pcs</span>
+          <span className="text-muted-foreground"> · {spo.total_items} barang · {spo.total_quantity} pcs</span>
         </p>
         <CheckBadge matched={mismatchCount === 0}>
-          {mismatchCount === 0 ? "Semua item sesuai" : `${mismatchCount} item belum sesuai`}
+          {mismatchCount === 0 ? "Semua barang sesuai" : `${mismatchCount} barang belum sesuai`}
         </CheckBadge>
       </div>
 
       <table className="w-full text-sm">
         <thead className="bg-muted/70 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <tr>
-            <th className="px-3 py-2.5">Item SPO</th>
+            <th className="px-3 py-2.5">Barang SPO</th>
             <th className="px-3 py-2.5 w-20 text-right">Qty SPO</th>
             <th className="px-3 py-2.5 w-24 text-right">Qty E-Slip</th>
             <th className="hidden px-3 py-2.5 w-48 sm:table-cell">Status</th>
@@ -66,7 +66,7 @@ export function SpoItemChecks({ spo, checks }) {
       </table>
 
       <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-        Setiap item SPO wajib ada di E-Slip dengan qty minimal sama dengan qty SPO. Item di luar SPO boleh ditambahkan.
+        Setiap barang SPO wajib ada di E-Slip dengan qty minimal sama dengan qty SPO. Barang di luar SPO boleh ditambahkan.
       </p>
     </div>
   )

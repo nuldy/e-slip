@@ -1,7 +1,13 @@
 import { apiRequest } from "@/services/apiClient"
 
-export function getSlips({ page, limit, status, search } = {}) {
-  return apiRequest("/slips", { query: { page, limit, status, search } })
+// created_by hanya berlaku untuk SPV
+export function getSlips({ page, limit, status, search, createdBy } = {}) {
+  return apiRequest("/slips", { query: { page, limit, status, search, created_by: createdBy } })
+}
+
+// Pembuat E-Slip di toko aktif untuk filter daftar SPV
+export function getSlipCreators() {
+  return apiRequest("/slips/creators")
 }
 
 export function getSlipDetail(slipNumber) {

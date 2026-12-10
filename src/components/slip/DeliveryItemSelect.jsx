@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react"
 function getPlaceholder({ loading, error, empty }) {
   if (loading) return "Memuat ongkos kirim..."
   if (error) return "Ongkos kirim gagal dimuat"
-  if (empty) return "Tidak ada item ongkos kirim"
+  if (empty) return "Tidak ada ongkos kirim"
   return "Pilih sesuai jarak alamat"
 }
 
@@ -47,7 +47,7 @@ export function DeliveryItemSelect({ id, items, loading, error, onRetry, value, 
 
       {empty && (
         <p className="text-sm text-muted-foreground">
-          Toko ini belum punya item ongkos kirim (department 73). E-Slip tetap bisa disimpan tanpa ongkos kirim.
+          Toko ini belum punya barang ongkos kirim (department 73). E-Slip tetap bisa disimpan tanpa ongkos kirim.
         </p>
       )}
     </div>

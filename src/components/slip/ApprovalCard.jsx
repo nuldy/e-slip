@@ -1,5 +1,4 @@
 import { Fragment, useState } from "react"
-import { Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,12 +9,14 @@ import { ApproveSlipDialog } from "@/components/slip/ApproveSlipDialog"
 import { E1PromoToggle } from "@/components/slip/E1PromoToggle"
 import { InsuranceItemRow, InsuranceRemovedRow } from "@/components/slip/InsuranceItemRow"
 import { RejectSlipDialog } from "@/components/slip/RejectSlipDialog"
+import { VoucherLineRow } from "@/components/slip/VoucherLineRow"
 import { VoucherPicker } from "@/components/slip/VoucherPicker"
 import { useApprovalOptions } from "@/hooks/useApprovalOptions"
+import { useVoucherLines } from "@/hooks/useVoucherLines"
 import { formatRupiah } from "@/utils/formatters"
 import { getInsuranceLines } from "@/utils/insurance"
-import { estimateSubtotal, isDeliveryItem, isGoodsItem, isValidQuantity } from "@/utils/slip"
-import { VOUCHER_SCOPES, getVoucherGroupTotals, getVoucherProblems } from "@/utils/voucher"
+import { estimateSubtotal, isDeliveryItem, isGoodsItem } from "@/utils/slip"
+import { getVoucherGroupTotals, getVoucherLineProblems, isVoucherAvailable } from "@/utils/voucher"
 
 function toggleId(ids, id, included) {
   const next = new Set(ids)
@@ -49,7 +50,7 @@ export function ApprovalCard({ slip, onDecided }) {
   const { options, error, loading, reload } = useApprovalOptions(slip.slip_number)
   const [e1ItemIds, setE1ItemIds] = useState(() => new Set())
   const [removedInsuranceIds, setRemovedInsuranceIds] = useState(() => new Set())
-  const [vouchers, setVouchers] = useState([])
+  const voucherLines = useVoucherLines()
   const [dialog, setDialog] = useState(null)
 
   if (loading || error) {
@@ -94,21 +95,16 @@ export function ApprovalCard({ slip, onDecided }) {
   const goodsTotal = sumSubtotals(goods.map((good) => good.item))
   const pricedGoodsTotal = sumSubtotals(goods.map((good) => good.line))
   const insuranceTotal = sumSubtotals(keptInsuranceLines)
+  const { vouchers } = voucherLines
   const voucherTotal = sumSubtotals(vouchers)
   const total = Math.round((pricedGoodsTotal + insuranceTotal + voucherTotal) * 100) / 100
 
-  const voucherProblems = getVoucherProblems(
-    vouchers.map((voucher) => ({ ...voucher, subtotal: estimateSubtotal(voucher) })),
-    getVoucherGroupTotals(goods.map((good) => good.line), keptInsuranceLines)
-  )
+  const groupTotals = getVoucherGroupTotals(goods.map((good) => good.line), keptInsuranceLines)
   const problems = [
-    vouchers.some((voucher) => !isValidQuantity(voucher.quantity)) && "Qty voucher berupa bilangan bulat minimal 1",
-    ...voucherProblems,
+    ...getVoucherLineProblems(vouchers, groupTotals),
     total < 0 && "Total belanja tidak boleh kurang dari Rp 0. Kurangi voucher.",
   ].filter(Boolean)
-  const voucherOptions = options.vouchers.filter(
-    (voucher) => voucher.applies_to !== VOUCHER_SCOPES.INSURANCE || keptInsuranceLines.length > 0
-  )
+  const voucherOptions = options.vouchers.filter((voucher) => isVoucherAvailable(voucher, groupTotals))
 
   const adjustments = [
     e1Goods.length > 0 && `E1 pada ${e1Goods.length} item`,
@@ -119,24 +115,7 @@ export function ApprovalCard({ slip, onDecided }) {
   const payload = {
     e1_items: e1Goods.map((good) => ({ item_id: good.id, e1_percent_discount: good.e1Percent })),
     remove_insurance_item_ids: removedInsuranceGoods.map((good) => good.id),
-    vouchers: vouchers.map((voucher) => ({ sku: voucher.sku, quantity: Number(voucher.quantity) })),
-  }
-
-  function addVoucher(voucher) {
-    setVouchers((prev) => {
-      if (!prev.some((line) => line.sku === voucher.sku)) return [...prev, { ...voucher, quantity: "1" }]
-      return prev.map((line) =>
-        line.sku === voucher.sku ? { ...line, quantity: String((Number(line.quantity) || 0) + 1) } : line
-      )
-    })
-  }
-
-  function updateVoucherQuantity(sku, quantity) {
-    setVouchers((prev) => prev.map((line) => (line.sku === sku ? { ...line, quantity } : line)))
-  }
-
-  function removeVoucher(sku) {
-    setVouchers((prev) => prev.filter((line) => line.sku !== sku))
+    vouchers: voucherLines.payload,
   }
 
   function handleDialogChange(name) {
@@ -157,7 +136,7 @@ export function ApprovalCard({ slip, onDecided }) {
           <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-muted/70 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               <tr>
-                <th className="px-3 py-2.5">Item</th>
+                <th className="px-3 py-2.5">Barang</th>
                 <th className="px-3 py-2.5 w-36 text-right">Harga</th>
                 <th className="px-3 py-2.5 w-24">Qty</th>
                 <th className="px-3 py-2.5 w-36 text-right">Subtotal</th>
@@ -179,7 +158,7 @@ export function ApprovalCard({ slip, onDecided }) {
                         )}
                         {good.item.is_indent && (
                           <Badge variant="secondary" className="font-normal">
-                            Indent
+                            Inden
                           </Badge>
                         )}
                         {Boolean(good.e1Percent) && (
@@ -225,42 +204,12 @@ export function ApprovalCard({ slip, onDecided }) {
                 </Fragment>
               ))}
               {vouchers.map((voucher) => (
-                <tr key={voucher.sku} className="border-t align-middle">
-                  <td className="px-3 py-2">
-                    <p className="font-medium text-foreground">{voucher.item_name}</p>
-                    <div className="flex items-center gap-2">
-                      <p className="font-mono text-xs text-muted-foreground">{voucher.sku}</p>
-                      <Badge variant="secondary" className="font-normal">
-                        Voucher
-                      </Badge>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-right font-medium">{formatRupiah(voucher.effective_price)}</td>
-                  <td className="px-3 py-2">
-                    <Input
-                      aria-label={`Qty ${voucher.item_name}`}
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={voucher.quantity}
-                      onChange={(e) => updateVoucherQuantity(voucher.sku, e.target.value)}
-                      className="h-9"
-                    />
-                  </td>
-                  <td className="px-3 py-2 text-right font-semibold">{formatRupiah(estimateSubtotal(voucher))}</td>
-                  <td className="px-3 py-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Hapus ${voucher.item_name}`}
-                      onClick={() => removeVoucher(voucher.sku)}
-                      className="cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </td>
-                </tr>
+                <VoucherLineRow
+                  key={voucher.sku}
+                  voucher={voucher}
+                  onQuantityChange={(quantity) => voucherLines.updateVoucherQuantity(voucher.sku, quantity)}
+                  onRemove={() => voucherLines.removeVoucher(voucher.sku)}
+                />
               ))}
             </tbody>
           </table>
@@ -270,15 +219,15 @@ export function ApprovalCard({ slip, onDecided }) {
           <p className="text-sm font-medium text-foreground">Tambah voucher</p>
           <VoucherPicker
             vouchers={voucherOptions}
-            onSelect={addVoucher}
-            selectedQuantities={Object.fromEntries(vouchers.map((voucher) => [voucher.sku, Number(voucher.quantity) || 0]))}
+            onSelect={voucherLines.addVoucher}
+            selectedQuantities={voucherLines.selectedQuantities}
           />
         </div>
 
         <div className="flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex flex-col gap-3 sm:w-80">
             <dl className="flex flex-col gap-1.5 text-sm">
-              <SummaryRow label="Item" value={formatRupiah(goodsTotal)} />
+              <SummaryRow label="Barang" value={formatRupiah(goodsTotal)} />
               {pricedGoodsTotal < goodsTotal && (
                 <SummaryRow label="Diskon E1" value={`−${formatRupiah(goodsTotal - pricedGoodsTotal)}`} />
               )}

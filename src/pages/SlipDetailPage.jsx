@@ -29,9 +29,11 @@ import { LoadingState } from "@/components/common/LoadingState"
 import { ErrorState } from "@/components/common/ErrorState"
 import { PaymentSuccessDialog } from "@/components/slip/PaymentSuccessDialog"
 import { SlipBarcode } from "@/components/slip/SlipBarcode"
+import { SlipCreator } from "@/components/slip/SlipCreator"
 import { SlipReturnsCard } from "@/components/slip/SlipReturnsCard"
 import { SlipStatusBadge } from "@/components/slip/SlipStatusBadge"
 import { SpoValidationCard } from "@/components/slip/SpoValidationCard"
+import { InvoiceButton } from "@/components/slip/InvoiceButton"
 import { useAuth } from "@/hooks/useAuth"
 import { useSlipDetail } from "@/hooks/useSlipDetail"
 import { cn } from "@/lib/utils"
@@ -39,6 +41,7 @@ import { getE1DiscountTotal } from "@/utils/e1Promo"
 import { formatDate, formatDateTime, formatPercent, formatRupiah } from "@/utils/formatters"
 import {
   getApprovalLog,
+  getApprovalRemarks,
   getChangeSourceLabel,
   getInactiveBarcodeMessage,
   getRejectReason,
@@ -52,6 +55,8 @@ import {
   isReturnSlip,
   isVoucherItem,
 } from "@/utils/slip"
+import { getDivisionConfig, getUserDivision, isFreshSlip } from "@/utils/division"
+import { getFreshStatusTimeText } from "@/utils/fresh"
 import { isSupervisor } from "@/utils/user"
 
 // Panel persetujuan hanya dibuka SPV, jadi dimuat terpisah agar bundle utama tidak bertambah
@@ -59,10 +64,20 @@ const ApprovalCard = lazy(() =>
   import("@/components/slip/ApprovalCard").then((module) => ({ default: module.ApprovalCard }))
 )
 
+// Kartu dan notifikasi booking Fresh hanya dibuka sales Fresh, jadi ikut dimuat terpisah
+const FreshBookingCard = lazy(() =>
+  import("@/components/slip/FreshBookingCard").then((module) => ({ default: module.FreshBookingCard }))
+)
+const FreshPaymentDialog = lazy(() =>
+  import("@/components/slip/FreshPaymentDialog").then((module) => ({ default: module.FreshPaymentDialog }))
+)
+
 const ERROR_MESSAGES = {
-  404: 'E-Slip tidak ditemukan.',
-  403: 'E-Slip ini milik toko lain dan tidak dapat dibuka.',
-};
+  404: "E-Slip tidak ditemukan.",
+}
+
+// 403 memakai pesan backend karena alasannya bisa toko lain, divisi lain, atau bukan slip milik user
+const NO_RETRY_STATUSES = [403, 404]
 
 function getStatusTimeText(slip, approvalLog) {
   switch (slip.status) {
@@ -122,6 +137,7 @@ export function SlipDetailPage() {
   const { slipNumber } = useParams()
   const { user } = useAuth()
   const supervisor = isSupervisor(user)
+  const listConfig = getDivisionConfig(getUserDivision(user))
   const {
     slip,
     error,
@@ -139,6 +155,8 @@ export function SlipDetailPage() {
   const hasE1Items = slip?.items.some(isE1Item) ?? false
   const approvalLog = slip ? getApprovalLog(slip) : null
   const rejected = approvalLog?.new_status === "Rejected"
+  const approvalRemarks = approvalLog && !rejected ? getApprovalRemarks(approvalLog) : null
+  const freshSlip = isFreshSlip(slip)
 
   return (
     <div className="w-full space-y-6">
@@ -146,7 +164,7 @@ export function SlipDetailPage() {
         <BreadcrumbList>
           <BreadcrumbItem>
             <BreadcrumbLink>
-              <Link to="/slips">Daftar E-Slip</Link>
+              <Link to={listConfig.listPath}>{listConfig.listTitle}</Link>
             </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
@@ -159,8 +177,11 @@ export function SlipDetailPage() {
       {loading ? (
         <LoadingState label="Memuat detail e-slip..." />
       ) : error ? (
-        <ErrorState message={ERROR_MESSAGES[error.status] || error.message} onRetry={ERROR_MESSAGES[error.status] ? undefined : reload}>
-          <Link to="/slips" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+        <ErrorState
+          message={ERROR_MESSAGES[error.status] || error.message}
+          onRetry={NO_RETRY_STATUSES.includes(error.status) ? undefined : reload}
+        >
+          <Link to={listConfig.listPath} className={buttonVariants({ variant: "outline", size: "sm" })}>
             Kembali ke daftar
           </Link>
         </ErrorState>
@@ -172,8 +193,12 @@ export function SlipDetailPage() {
                 <SlipBarcode value={slip.barcode} />
               ) : (
                 <>
-                  <p className="font-mono text-xl font-bold tracking-wider text-foreground sm:text-3xl">{slip.slip_number}</p>
-                  <p className="text-sm text-muted-foreground">{getInactiveBarcodeMessage(slip.status)}</p>
+                  <p className="font-mono text-xl font-bold tracking-wider text-foreground sm:text-3xl">
+                    {slip.slip_number}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {getInactiveBarcodeMessage(slip.status, slip.division)}
+                  </p>
                 </>
               )}
             </CardContent>
@@ -191,7 +216,19 @@ export function SlipDetailPage() {
             </Suspense>
           )}
 
-          {slip.status === "Confirm" && !supervisor && <SpoValidationCard slip={slip} onConfirmed={replaceSlip} />}
+          {slip.status === "Confirm" && !freshSlip && <SpoValidationCard slip={slip} onConfirmed={replaceSlip} />}
+
+          {freshSlip && (
+            <Suspense
+              fallback={
+                <Card className="shadow-xs">
+                  <LoadingState label="Memuat data booking..." />
+                </Card>
+              }
+            >
+              <FreshBookingCard slip={slip} canEditDp={!supervisor} onDpSaved={replaceSlip} />
+            </Suspense>
+          )}
 
           <Card className="shadow-xs">
             <CardContent className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
@@ -199,7 +236,8 @@ export function SlipDetailPage() {
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Status</span>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   <SlipStatusBadge status={slip.status} />
-                  <span>{getStatusTimeText(slip, approvalLog)}</span>
+                  <span>{freshSlip ? getFreshStatusTimeText(slip) : getStatusTimeText(slip, approvalLog)}</span>
+                  {slip.fresh?.invoice_available && <InvoiceButton slipNumber={slip.slip_number} />}
                 </div>
                 {live && <LiveIndicator failed={refreshFailed} />}
               </div>
@@ -207,7 +245,7 @@ export function SlipDetailPage() {
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{returnSlip ? 'Total Retur' : 'Total Belanja'}</span>
                 <p className="text-2xl font-bold text-foreground">{formatRupiah(slip.total_estimated)}</p>
                 <p className="text-sm text-muted-foreground">
-                  {slip.total_items} item · {slip.total_quantity} pcs
+                  {slip.total_items} barang · {slip.total_quantity} pcs
                 </p>
                 {slip.return_summary && <ReturnSummary summary={slip.return_summary} returnSlip={returnSlip} />}
               </div>
@@ -219,19 +257,28 @@ export function SlipDetailPage() {
               <CardTitle className="text-base font-bold">Informasi Pesanan</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              <InfoField label="Nama customer">{slip.customer_name}</InfoField>
+              <InfoField label="Nama pelanggan">{slip.customer_name}</InfoField>
               <InfoField label="No HP">{slip.customer_phone}</InfoField>
-              <InfoField label="Alamat kirim">{slip.shipping_address}</InfoField>
-              <InfoField label="SPO">{slip.is_spo ? `Ya · ${slip.spo_number}` : 'Tidak'}</InfoField>
-              <InfoField label="Indent Supplier">{indentItems.length > 0 ? `Ya · ${indentItems.length} item` : 'Tidak'}</InfoField>
-              <InfoField label="Dibuat oleh">{slip.created_by}</InfoField>
+              {!freshSlip && (
+                <>
+                  <InfoField label="Alamat kirim">{slip.shipping_address}</InfoField>
+                  <InfoField label="SPO">{slip.is_spo ? `Ya · ${slip.spo_number}` : "Tidak"}</InfoField>
+                  <InfoField label="Inden Supplier">
+                    {indentItems.length > 0 ? `Ya · ${indentItems.length} barang` : "Tidak"}
+                  </InfoField>
+                </>
+              )}
+              <InfoField label="Dibuat oleh">
+                <SlipCreator slip={slip} withNik />
+              </InfoField>
               <InfoField label="Dibuat pada">{formatDateTime(slip.created_at)}</InfoField>
               {approvalLog && (
                 <InfoField label={rejected ? "Ditolak oleh" : "Disetujui oleh"}>{getStatusLogActor(approvalLog)}</InfoField>
               )}
               {rejected && <InfoField label="Alasan ditolak">{getRejectReason(approvalLog)}</InfoField>}
+              {approvalRemarks && <InfoField label="Catatan persetujuan">{approvalRemarks}</InfoField>}
               {slip.pos_trx_number && (
-                <InfoField label="Trx Number">{slip.pos_trx_number}</InfoField>
+                <InfoField label="No. Transaksi">{slip.pos_trx_number}</InfoField>
               )}
               {slip.paid_by_cashier_name && (
                 <InfoField label="Kasir">{slip.paid_by_cashier_name}</InfoField>
@@ -256,7 +303,7 @@ export function SlipDetailPage() {
               <TableHeader className="bg-muted/70 border-b">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="px-6">SKU</TableHead>
-                  <TableHead className="px-6">Nama Produk</TableHead>
+                  <TableHead className="px-6">Nama Barang</TableHead>
                   <TableHead className="px-6 text-right">Qty</TableHead>
                   <TableHead className="px-6 text-right">{returnSlip ? 'Harga Retur' : 'NSP/PSP'}</TableHead>
                   {hasE1Items && <TableHead className="px-6 text-right">Diskon E1</TableHead>}
@@ -292,7 +339,7 @@ export function SlipDetailPage() {
                         )}
                         {item.is_indent && (
                           <Badge variant="secondary" className="font-normal">
-                            Indent
+                            Inden
                           </Badge>
                         )}
                       </div>
@@ -318,14 +365,14 @@ export function SlipDetailPage() {
           {indentItems.length > 0 && (
             <Card className="shadow-xs">
               <CardHeader>
-                <CardTitle className="text-base font-bold">Indent Supplier</CardTitle>
+                <CardTitle className="text-base font-bold">Inden Supplier</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="overflow-hidden rounded-lg border">
                   <Table className="w-full">
                     <TableHeader className="bg-muted/70 border-b">
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="px-4">Item</TableHead>
+                        <TableHead className="px-4">Barang</TableHead>
                         <TableHead className="px-4">PIC Supplier</TableHead>
                         <TableHead className="px-4">Kontak Supplier</TableHead>
                         <TableHead className="px-4">Tanggal Datang</TableHead>
@@ -380,14 +427,17 @@ export function SlipDetailPage() {
                       <p className="mt-1 text-sm text-foreground">
                         {log.notes || '-'}{' '}
                         <span className="text-muted-foreground">
-                          · oleh {getStatusLogActor(log)} · {getChangeSourceLabel(log.change_source)}
+                          · oleh {getStatusLogActor(log)} · {getChangeSourceLabel(log)}
                         </span>
                       </p>
                       {(log.trx_number || log.cashier_name) && (
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                           {log.trx_number && (
                             <span>
-                              Trx Number: <span className="font-mono font-medium text-foreground">{log.trx_number}</span>
+                              No. Transaksi:{" "}
+                              <span className="font-mono font-medium text-foreground">
+                                {log.trx_number}
+                              </span>
                             </span>
                           )}
                           {log.cashier_name && (
@@ -404,13 +454,26 @@ export function SlipDetailPage() {
             </CardContent>
           </Card>
 
-          <PaymentSuccessDialog
-            slip={slip}
-            open={paymentConfirmed}
-            onOpenChange={(open) => {
-              if (!open) dismissPaymentConfirmed();
-            }}
-          />
+          {freshSlip ? (
+            <Suspense fallback={null}>
+              <FreshPaymentDialog
+                slip={slip}
+                listPath={listConfig.listPath}
+                open={paymentConfirmed}
+                onOpenChange={(open) => {
+                  if (!open) dismissPaymentConfirmed()
+                }}
+              />
+            </Suspense>
+          ) : (
+            <PaymentSuccessDialog
+              slip={slip}
+              open={paymentConfirmed}
+              onOpenChange={(open) => {
+                if (!open) dismissPaymentConfirmed()
+              }}
+            />
+          )}
         </>
       )}
     </div>
