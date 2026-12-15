@@ -24,8 +24,12 @@ import { isValidPhone } from "@/utils/fresh"
 
 const division = getDivisionConfig(DIVISIONS.FRESH)
 
+// crypto.randomUUID tidak tersedia di halaman HTTP (UAT), sedangkan id baris cukup unik selama halaman terbuka
+let nextRowId = 0
+
 function createRow() {
-  return { id: crypto.randomUUID(), sku: "", quantity: "1" }
+  nextRowId += 1
+  return { id: nextRowId, sku: "", quantity: "1" }
 }
 
 function getMissingRequirements({ customerName, phoneNumber, rows, total, minTotal }) {
