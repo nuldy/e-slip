@@ -14,8 +14,15 @@ import { VoucherPicker } from "@/components/slip/VoucherPicker"
 import { useApprovalOptions } from "@/hooks/useApprovalOptions"
 import { useVoucherLines } from "@/hooks/useVoucherLines"
 import { formatRupiah } from "@/utils/formatters"
-import { getInsuranceLines, isValidInsuranceNumber, toInsuranceNumber } from "@/utils/insurance"
-import { estimateSubtotal, isDeliveryItem, isGoodsItem } from "@/utils/slip"
+import {
+  findDuplicateInsuranceNumbers,
+  findMissingInsuranceUnits,
+  getInsuranceLines,
+  toInsuranceNumber,
+  toMissingInsuranceLabel,
+  toUnitInsuranceNumbers,
+} from "@/utils/insurance"
+import { estimateSubtotal, isDeliveryItem, isGoodsItem, isValidQuantity } from "@/utils/slip"
 import { getVoucherGroupTotals, getVoucherLineProblems, isVoucherAvailable } from "@/utils/voucher"
 
 function toggleId(ids, id, included) {
@@ -39,7 +46,7 @@ function SummaryRow({ label, value }) {
 }
 
 /**
- * Penyesuaian SPV untuk E-Slip Need Approval: E1 per barang, hapus asuransi, dan voucher, lalu setujui atau tolak.
+ * Penyesuaian SPV untuk E-Slip Need Approval: qty barang, E1 per barang, nomor atau hapus asuransi, dan voucher, lalu setujui atau tolak.
  * Total di sini hanya pratinjau; backend menghitung ulang semuanya saat E-Slip disetujui.
  *
  * @param {object} props
@@ -48,6 +55,7 @@ function SummaryRow({ label, value }) {
  */
 export function ApprovalCard({ slip, onDecided }) {
   const { options, error, loading, reload } = useApprovalOptions(slip.slip_number)
+  const [quantityEdits, setQuantityEdits] = useState({})
   const [e1ItemIds, setE1ItemIds] = useState(() => new Set())
   const [removedInsuranceIds, setRemovedInsuranceIds] = useState(() => new Set())
   const [insuranceNumberEdits, setInsuranceNumberEdits] = useState({})
@@ -67,21 +75,26 @@ export function ApprovalCard({ slip, onDecided }) {
   }
 
   const optionsById = new Map(options.items.map((option) => [option.item_id, option]))
-  const savedInsuranceNumbers = new Map(
-    slip.items.filter((item) => item.insured_item_id).map((item) => [String(item.insured_item_id), item.insurance_number ?? ""])
-  )
-  const insuranceNumberOf = (id) => insuranceNumberEdits[id] ?? savedInsuranceNumbers.get(id) ?? ""
+  const savedInsuranceNumbers = new Map()
+  for (const item of slip.items.filter((line) => line.insured_item_id)) {
+    const id = String(item.insured_item_id)
+    savedInsuranceNumbers.set(id, [...(savedInsuranceNumbers.get(id) ?? []), item.insurance_number ?? ""])
+  }
   const goods = slip.items.filter(isGoodsItem).map((item) => {
     const id = String(item.id)
     const option = optionsById.get(id)
     const useE1 = e1ItemIds.has(id)
+    const quantity = quantityEdits[id] ?? item.quantity
+    const base = { ...item, quantity }
     return {
       id,
       item,
+      base,
+      quantityChanged: isValidQuantity(quantity) && Number(quantity) !== item.quantity,
       e1Percent: option?.e1_percent_discount ?? null,
       useE1,
       line: {
-        ...item,
+        ...base,
         brand: option?.brand,
         insurance_category: option?.insurance_category,
         effective_price: useE1 ? option.e1_price : item.effective_price,
@@ -92,12 +105,19 @@ export function ApprovalCard({ slip, onDecided }) {
   const insuranceLines = getInsuranceLines(goods.map((good) => good.line), options.insurance_tiers)
   const insuredGoods = goods.filter((good) => insuranceLines.has(good.item.sku))
   const removedInsuranceGoods = insuredGoods.filter((good) => removedInsuranceIds.has(good.id))
-  const keptInsuranceLines = insuredGoods
-    .filter((good) => !removedInsuranceIds.has(good.id))
-    .map((good) => insuranceLines.get(good.item.sku))
+  const keptInsuredGoods = insuredGoods.filter((good) => !removedInsuranceIds.has(good.id))
+  const keptInsuranceLines = keptInsuredGoods.map((good) => insuranceLines.get(good.item.sku))
+  const unitNumbersById = Object.fromEntries(
+    keptInsuredGoods.map((good) => [
+      good.id,
+      toUnitInsuranceNumbers(insuranceNumberEdits[good.id] ?? savedInsuranceNumbers.get(good.id), good.base.quantity),
+    ])
+  )
+  const duplicateInsuranceKeys = findDuplicateInsuranceNumbers(Object.values(unitNumbersById))
   const e1Goods = goods.filter((good) => good.useE1)
+  const quantityChangedGoods = goods.filter((good) => good.quantityChanged)
 
-  const goodsTotal = sumSubtotals(goods.map((good) => good.item))
+  const goodsTotal = sumSubtotals(goods.map((good) => good.base))
   const pricedGoodsTotal = sumSubtotals(goods.map((good) => good.line))
   const insuranceTotal = sumSubtotals(keptInsuranceLines)
   const { vouchers } = voucherLines
@@ -105,27 +125,46 @@ export function ApprovalCard({ slip, onDecided }) {
   const total = Math.round((pricedGoodsTotal + insuranceTotal + voucherTotal) * 100) / 100
 
   const groupTotals = getVoucherGroupTotals(goods.map((good) => good.line), keptInsuranceLines)
-  const keptInsuredGoods = insuredGoods.filter((good) => !removedInsuranceIds.has(good.id))
   const problems = [
-    ...keptInsuredGoods
-      .filter((good) => !isValidInsuranceNumber(insuranceNumberOf(good.id)))
-      .map((good) => `Isi nomor asuransi ${good.item.item_name} atau hapus asuransinya`),
+    ...goods
+      .filter((good) => !isValidQuantity(good.base.quantity))
+      .map((good) => `Qty ${good.item.item_name} berupa bilangan bulat minimal 1`),
+    ...keptInsuredGoods.flatMap((good) => {
+      const missingUnits = findMissingInsuranceUnits(unitNumbersById[good.id])
+      if (missingUnits.length === 0) return []
+      const label = toMissingInsuranceLabel(good.item.item_name, missingUnits, unitNumbersById[good.id].length)
+      return [`Isi nomor asuransi ${label} atau hapus asuransinya`]
+    }),
+    duplicateInsuranceKeys.size > 0 && `Nomor asuransi tidak boleh sama: ${[...duplicateInsuranceKeys].join(", ")}`,
     ...getVoucherLineProblems(vouchers, groupTotals),
     total < 0 && "Total belanja tidak boleh kurang dari Rp 0. Kurangi voucher.",
   ].filter(Boolean)
   const voucherOptions = options.vouchers.filter((voucher) => isVoucherAvailable(voucher, groupTotals))
 
   const adjustments = [
+    quantityChangedGoods.length > 0 && `Qty diubah pada ${quantityChangedGoods.length} item`,
     e1Goods.length > 0 && `E1 pada ${e1Goods.length} item`,
     vouchers.length > 0 && `${vouchers.length} voucher`,
     removedInsuranceGoods.length > 0 && `${removedInsuranceGoods.length} asuransi tidak dipakai`,
   ].filter(Boolean)
 
   const payload = {
+    quantities: quantityChangedGoods.map((good) => ({ item_id: good.id, quantity: Number(good.base.quantity) })),
     e1_items: e1Goods.map((good) => ({ item_id: good.id, e1_percent_discount: good.e1Percent })),
     remove_insurance_item_ids: removedInsuranceGoods.map((good) => good.id),
-    insurance_numbers: keptInsuredGoods.map((good) => ({ item_id: good.id, insurance_number: insuranceNumberOf(good.id).trim() })),
+    insurance_numbers: keptInsuredGoods.map((good) => ({
+      item_id: good.id,
+      numbers: unitNumbersById[good.id].map((number) => number.trim()),
+    })),
     vouchers: voucherLines.payload,
+  }
+
+  function updateInsuranceNumber(id, unitIndex, value) {
+    setInsuranceNumberEdits((prev) => {
+      const numbers = [...(prev[id] ?? savedInsuranceNumbers.get(id) ?? [])]
+      numbers[unitIndex] = toInsuranceNumber(value)
+      return { ...prev, [id]: numbers }
+    })
   }
 
   function handleDialogChange(name) {
@@ -137,7 +176,7 @@ export function ApprovalCard({ slip, onDecided }) {
       <CardHeader>
         <CardTitle className="text-base font-bold">Persetujuan SPV</CardTitle>
         <CardDescription>
-          Atur E1, asuransi, dan voucher bila perlu, lalu setujui atau tolak E-Slip ini.
+          Atur qty, E1, asuransi, dan voucher bila perlu, lalu setujui atau tolak E-Slip ini.
         </CardDescription>
       </CardHeader>
 
@@ -192,7 +231,20 @@ export function ApprovalCard({ slip, onDecided }) {
                       )}
                     </td>
                     <td className="px-3 py-2">
-                      <Input aria-label={`Qty ${good.item.item_name}`} type="number" value={good.item.quantity} disabled className="h-9" />
+                      <Input
+                        aria-label={`Qty ${good.item.item_name}`}
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={good.base.quantity}
+                        onChange={(e) => setQuantityEdits((prev) => ({ ...prev, [good.id]: e.target.value }))}
+                        disabled={isDeliveryItem(good.item)}
+                        aria-invalid={!isValidQuantity(good.base.quantity) || undefined}
+                        className="h-9"
+                      />
+                      {good.quantityChanged && (
+                        <p className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">Awal: {good.item.quantity}</p>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-right font-semibold">{formatRupiah(estimateSubtotal(good.line))}</td>
                     <td className="px-3 py-2" />
@@ -208,10 +260,9 @@ export function ApprovalCard({ slip, onDecided }) {
                         line={insuranceLines.get(good.item.sku)}
                         subtotal={estimateSubtotal(insuranceLines.get(good.item.sku))}
                         insuredItemName={good.item.item_name}
-                        insuranceNumber={insuranceNumberOf(good.id)}
-                        onInsuranceNumberChange={(value) =>
-                          setInsuranceNumberEdits((prev) => ({ ...prev, [good.id]: toInsuranceNumber(value) }))
-                        }
+                        unitNumbers={unitNumbersById[good.id]}
+                        onInsuranceNumberChange={(unitIndex, value) => updateInsuranceNumber(good.id, unitIndex, value)}
+                        duplicateKeys={duplicateInsuranceKeys}
                         onRemove={() => setRemovedInsuranceIds((prev) => toggleId(prev, good.id, true))}
                       />
                     ))}

@@ -1,13 +1,62 @@
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
 import { formatRupiah } from "@/utils/formatters"
-import { INSURANCE_NUMBER_MAX_LENGTH } from "@/utils/insurance"
+import { INSURANCE_NUMBER_MAX_LENGTH, isValidInsuranceNumber, toInsuranceNumberKey } from "@/utils/insurance"
 import { Plus, ShieldOff, Trash2 } from "lucide-react"
 
-// Asuransi otomatis: qty mengikuti barang di atasnya; tombol hapus hanya ada bila diberi onRemove (SPV).
-// Nomor asuransi bisa diisi (onInsuranceNumberChange) atau hanya ditampilkan (insuranceNumber).
-export function InsuranceItemRow({ line, subtotal, insuredItemName, onRemove, insuranceNumber, onInsuranceNumberChange, insuranceNumberOptional = false }) {
+// Satu input nomor per unit (1 unit = 1 polis); nomor yang juga dipakai unit lain di slip ditandai
+function InsuranceNumberInputs({ insuredItemName, unitNumbers, onChange, optional, duplicateKeys }) {
+  const multiUnit = unitNumbers.length > 1
+  const filledCount = unitNumbers.filter(isValidInsuranceNumber).length
+  const placeholder = optional ? (multiUnit ? "Bisa diisi SPV" : "No. asuransi (bisa diisi SPV)") : "No. asuransi"
+
+  return (
+    <div className="mt-1.5 flex flex-col gap-1.5">
+      {multiUnit && (
+        <p className="text-xs text-muted-foreground">
+          No. asuransi per unit · {filledCount}/{unitNumbers.length} terisi
+        </p>
+      )}
+      <div className={multiUnit ? "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-1.5" : undefined}>
+        {unitNumbers.map((number, unitIndex) => {
+          const duplicate = duplicateKeys.has(toInsuranceNumberKey(number))
+          return (
+            <div key={unitIndex} className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2">
+                {multiUnit && <span className="w-11 shrink-0 text-xs text-muted-foreground">Unit {unitIndex + 1}</span>}
+                <Input
+                  aria-label={multiUnit ? `Nomor asuransi unit ${unitIndex + 1} untuk ${insuredItemName}` : `Nomor asuransi untuk ${insuredItemName}`}
+                  placeholder={placeholder}
+                  maxLength={INSURANCE_NUMBER_MAX_LENGTH}
+                  value={number}
+                  onChange={(e) => onChange(unitIndex, e.target.value)}
+                  required={!optional}
+                  aria-invalid={duplicate || undefined}
+                  className={cn("h-8 font-mono placeholder:font-sans", !multiUnit && "max-w-48")}
+                />
+              </div>
+              {duplicate && <p className="text-xs text-destructive">Nomor ini dipakai lebih dari sekali</p>}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// Asuransi otomatis: qty mengikuti barang di atasnya; tombol hapus hanya ada bila diberi onRemove (SPV)
+export function InsuranceItemRow({
+  line,
+  subtotal,
+  insuredItemName,
+  onRemove,
+  unitNumbers,
+  onInsuranceNumberChange,
+  insuranceNumberOptional = false,
+  duplicateKeys,
+}) {
   return (
     <tr className="border-t align-middle">
       <td className="px-3 py-2">
@@ -18,23 +67,13 @@ export function InsuranceItemRow({ line, subtotal, insuredItemName, onRemove, in
             Asuransi
           </Badge>
         </div>
-        {onInsuranceNumberChange ? (
-          <Input
-            aria-label={`Nomor asuransi untuk ${insuredItemName}`}
-            placeholder={insuranceNumberOptional ? "No. asuransi (bisa diisi SPV)" : "No. asuransi"}
-            maxLength={INSURANCE_NUMBER_MAX_LENGTH}
-            value={insuranceNumber}
-            onChange={(e) => onInsuranceNumberChange(e.target.value)}
-            required={!insuranceNumberOptional}
-            className="mt-1.5 h-8 max-w-48 font-mono placeholder:font-sans"
-          />
-        ) : (
-          insuranceNumber && (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              No. asuransi <span className="font-mono text-foreground">{insuranceNumber}</span>
-            </p>
-          )
-        )}
+        <InsuranceNumberInputs
+          insuredItemName={insuredItemName}
+          unitNumbers={unitNumbers}
+          onChange={onInsuranceNumberChange}
+          optional={insuranceNumberOptional}
+          duplicateKeys={duplicateKeys}
+        />
       </td>
       <td className="px-3 py-2 text-right">
         <p className="font-medium">{formatRupiah(line.effective_price)}</p>
