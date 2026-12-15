@@ -18,7 +18,9 @@ import {
   findDuplicateInsuranceNumbers,
   findMissingInsuranceUnits,
   getInsuranceLines,
+  removeInsuranceUnit,
   toInsuranceNumber,
+  toInsuredUnits,
   toMissingInsuranceLabel,
   toUnitInsuranceNumbers,
 } from "@/utils/insurance"
@@ -59,6 +61,7 @@ export function ApprovalCard({ slip, onDecided }) {
   const [e1ItemIds, setE1ItemIds] = useState(() => new Set())
   const [removedInsuranceIds, setRemovedInsuranceIds] = useState(() => new Set())
   const [insuranceNumberEdits, setInsuranceNumberEdits] = useState({})
+  const [insuredUnitEdits, setInsuredUnitEdits] = useState({})
   const voucherLines = useVoucherLines()
   const [dialog, setDialog] = useState(null)
 
@@ -106,13 +109,21 @@ export function ApprovalCard({ slip, onDecided }) {
   const insuredGoods = goods.filter((good) => insuranceLines.has(good.item.sku))
   const removedInsuranceGoods = insuredGoods.filter((good) => removedInsuranceIds.has(good.id))
   const keptInsuredGoods = insuredGoods.filter((good) => !removedInsuranceIds.has(good.id))
-  const keptInsuranceLines = keptInsuredGoods.map((good) => insuranceLines.get(good.item.sku))
   const unitNumbersById = Object.fromEntries(
     keptInsuredGoods.map((good) => [
       good.id,
-      toUnitInsuranceNumbers(insuranceNumberEdits[good.id] ?? savedInsuranceNumbers.get(good.id), good.base.quantity),
+      toUnitInsuranceNumbers(
+        insuranceNumberEdits[good.id] ?? savedInsuranceNumbers.get(good.id),
+        toInsuredUnits(good.base.quantity, insuredUnitEdits[good.id])
+      ),
     ])
   )
+  const insuredLineOf = (good) => ({ ...insuranceLines.get(good.item.sku), quantity: unitNumbersById[good.id].length })
+  const keptInsuranceLines = keptInsuredGoods.map(insuredLineOf)
+  const partialInsuredGoods = keptInsuredGoods.filter((good) => unitNumbersById[good.id].length < toInsuredUnits(good.base.quantity))
+  const uninsuredUnitCount =
+    removedInsuranceGoods.reduce((sum, good) => sum + toInsuredUnits(good.base.quantity), 0) +
+    partialInsuredGoods.reduce((sum, good) => sum + toInsuredUnits(good.base.quantity) - unitNumbersById[good.id].length, 0)
   const duplicateInsuranceKeys = findDuplicateInsuranceNumbers(Object.values(unitNumbersById))
   const e1Goods = goods.filter((good) => good.useE1)
   const quantityChangedGoods = goods.filter((good) => good.quantityChanged)
@@ -145,13 +156,14 @@ export function ApprovalCard({ slip, onDecided }) {
     quantityChangedGoods.length > 0 && `Qty diubah pada ${quantityChangedGoods.length} item`,
     e1Goods.length > 0 && `E1 pada ${e1Goods.length} item`,
     vouchers.length > 0 && `${vouchers.length} voucher`,
-    removedInsuranceGoods.length > 0 && `${removedInsuranceGoods.length} asuransi tidak dipakai`,
+    uninsuredUnitCount > 0 && `${uninsuredUnitCount} unit asuransi tidak dipakai`,
   ].filter(Boolean)
 
   const payload = {
     quantities: quantityChangedGoods.map((good) => ({ item_id: good.id, quantity: Number(good.base.quantity) })),
     e1_items: e1Goods.map((good) => ({ item_id: good.id, e1_percent_discount: good.e1Percent })),
     remove_insurance_item_ids: removedInsuranceGoods.map((good) => good.id),
+    insured_quantities: partialInsuredGoods.map((good) => ({ item_id: good.id, quantity: unitNumbersById[good.id].length })),
     insurance_numbers: keptInsuredGoods.map((good) => ({
       item_id: good.id,
       numbers: unitNumbersById[good.id].map((number) => number.trim()),
@@ -165,6 +177,22 @@ export function ApprovalCard({ slip, onDecided }) {
       numbers[unitIndex] = toInsuranceNumber(value)
       return { ...prev, [id]: numbers }
     })
+  }
+
+  function removeInsuredUnit(id, unitIndex) {
+    setInsuranceNumberEdits((prev) => ({ ...prev, [id]: removeInsuranceUnit(prev[id] ?? savedInsuranceNumbers.get(id), unitIndex) }))
+    setInsuredUnitEdits((prev) => ({ ...prev, [id]: unitNumbersById[id].length - 1 }))
+  }
+
+  // Unit kembali penuh berarti mengikuti qty lagi
+  function addInsuredUnit(good) {
+    const nextCount = unitNumbersById[good.id].length + 1
+    setInsuredUnitEdits((prev) => ({ ...prev, [good.id]: nextCount >= toInsuredUnits(good.base.quantity) ? undefined : nextCount }))
+  }
+
+  function restoreInsurance(id) {
+    setRemovedInsuranceIds((prev) => toggleId(prev, id, false))
+    setInsuredUnitEdits((prev) => ({ ...prev, [id]: undefined }))
   }
 
   function handleDialogChange(name) {
@@ -253,16 +281,19 @@ export function ApprovalCard({ slip, onDecided }) {
                     (removedInsuranceIds.has(good.id) ? (
                       <InsuranceRemovedRow
                         insuredItemName={good.item.item_name}
-                        onRestore={() => setRemovedInsuranceIds((prev) => toggleId(prev, good.id, false))}
+                        onRestore={() => restoreInsurance(good.id)}
                       />
                     ) : (
                       <InsuranceItemRow
-                        line={insuranceLines.get(good.item.sku)}
-                        subtotal={estimateSubtotal(insuranceLines.get(good.item.sku))}
+                        line={insuredLineOf(good)}
+                        subtotal={estimateSubtotal(insuredLineOf(good))}
                         insuredItemName={good.item.item_name}
                         unitNumbers={unitNumbersById[good.id]}
+                        totalUnits={toInsuredUnits(good.base.quantity)}
                         onInsuranceNumberChange={(unitIndex, value) => updateInsuranceNumber(good.id, unitIndex, value)}
                         duplicateKeys={duplicateInsuranceKeys}
+                        onRemoveUnit={(unitIndex) => removeInsuredUnit(good.id, unitIndex)}
+                        onAddUnit={() => addInsuredUnit(good)}
                         onRemove={() => setRemovedInsuranceIds((prev) => toggleId(prev, good.id, true))}
                       />
                     ))}

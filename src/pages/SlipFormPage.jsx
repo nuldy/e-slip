@@ -50,7 +50,9 @@ import {
   findDuplicateInsuranceNumbers,
   findMissingInsuranceUnits,
   getInsuranceLines,
+  removeInsuranceUnit,
   toInsuranceNumber,
+  toInsuredUnits,
   toMissingInsuranceLabel,
   toUnitInsuranceNumbers,
 } from "@/utils/insurance"
@@ -179,6 +181,7 @@ export function SlipFormPage() {
   const [items, setItems] = useState([])
   const [removedInsuranceSkus, setRemovedInsuranceSkus] = useState(() => new Set())
   const [insuranceNumbers, setInsuranceNumbers] = useState({})
+  const [insuredUnitCounts, setInsuredUnitCounts] = useState({})
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
 
@@ -200,12 +203,16 @@ export function SlipFormPage() {
   const insuranceLines = getInsuranceLines(pricedItems, insuranceTiers.tiers)
   const isInsuranceRemoved = (sku) => removedInsuranceSkus.has(sku) && insuranceLines.has(sku)
   const insuredItems = items.filter((item) => insuranceLines.has(item.sku) && !isInsuranceRemoved(item.sku))
-  const insuredLines = insuredItems.map((item) => insuranceLines.get(item.sku))
+  const insuranceUnitNumbers = Object.fromEntries(
+    insuredItems.map((item) => [
+      item.sku,
+      toUnitInsuranceNumbers(insuranceNumbers[item.sku], toInsuredUnits(item.quantity, insuredUnitCounts[item.sku])),
+    ])
+  )
+  const insuredLineOf = (sku) => ({ ...insuranceLines.get(sku), quantity: insuranceUnitNumbers[sku].length })
+  const insuredLines = insuredItems.map((item) => insuredLineOf(item.sku))
   // Slip yang minta persetujuan boleh tanpa nomor asuransi; SPV menghapus AUM-nya atau melengkapi nomornya
   const insuranceNumberRequired = supervisor || !needApproval
-  const insuranceUnitNumbers = Object.fromEntries(
-    insuredItems.map((item) => [item.sku, toUnitInsuranceNumbers(insuranceNumbers[item.sku], item.quantity)])
-  )
   const duplicateInsuranceKeys = findDuplicateInsuranceNumbers(Object.values(insuranceUnitNumbers))
   const missingInsuranceNumbers = insuranceNumberRequired
     ? insuredItems.flatMap((item) => {
@@ -318,6 +325,22 @@ export function SlipFormPage() {
     })
   }
 
+  function removeInsuredUnit(sku, unitIndex) {
+    setInsuranceNumbers((prev) => ({ ...prev, [sku]: removeInsuranceUnit(prev[sku], unitIndex) }))
+    setInsuredUnitCounts((prev) => ({ ...prev, [sku]: insuranceUnitNumbers[sku].length - 1 }))
+  }
+
+  // Unit kembali penuh berarti mengikuti qty lagi
+  function addInsuredUnit(item) {
+    const nextCount = insuranceUnitNumbers[item.sku].length + 1
+    setInsuredUnitCounts((prev) => ({ ...prev, [item.sku]: nextCount >= toInsuredUnits(item.quantity) ? undefined : nextCount }))
+  }
+
+  function restoreInsurance(sku) {
+    setRemovedInsuranceSkus((prev) => toggleSku(prev, sku, false))
+    setInsuredUnitCounts((prev) => ({ ...prev, [sku]: undefined }))
+  }
+
   function toggleE1(sku, useE1) {
     setItems((prev) => prev.map((item) => (item.sku === sku ? { ...item, use_e1: useE1 } : item)))
   }
@@ -363,6 +386,9 @@ export function SlipFormPage() {
           ...getE1Payload(item),
           ...(isInsuranceRemoved(item.sku) ? { skip_insurance: true } : {}),
           ...(insuredItems.includes(item) ? { insurance_numbers: insuranceUnitNumbers[item.sku].map((number) => number.trim()) } : {}),
+          ...(insuredItems.includes(item) && insuranceUnitNumbers[item.sku].length < toInsuredUnits(item.quantity)
+            ? { insured_quantity: insuranceUnitNumbers[item.sku].length }
+            : {}),
         })),
         vouchers: voucherLines.payload,
       })
@@ -556,17 +582,20 @@ export function SlipFormPage() {
                           (isInsuranceRemoved(item.sku) ? (
                             <InsuranceRemovedRow
                               insuredItemName={item.item_name}
-                              onRestore={() => setRemovedInsuranceSkus((prev) => toggleSku(prev, item.sku, false))}
+                              onRestore={() => restoreInsurance(item.sku)}
                             />
                           ) : (
                             <InsuranceItemRow
-                              line={insuranceLines.get(item.sku)}
-                              subtotal={estimateSubtotal(insuranceLines.get(item.sku))}
+                              line={insuredLineOf(item.sku)}
+                              subtotal={estimateSubtotal(insuredLineOf(item.sku))}
                               insuredItemName={item.item_name}
                               unitNumbers={insuranceUnitNumbers[item.sku]}
+                              totalUnits={toInsuredUnits(item.quantity)}
                               insuranceNumberOptional={!insuranceNumberRequired}
                               onInsuranceNumberChange={(unitIndex, value) => updateInsuranceNumber(item.sku, unitIndex, value)}
                               duplicateKeys={duplicateInsuranceKeys}
+                              onRemoveUnit={supervisor ? (unitIndex) => removeInsuredUnit(item.sku, unitIndex) : undefined}
+                              onAddUnit={supervisor ? () => addInsuredUnit(item) : undefined}
                               onRemove={
                                 supervisor
                                   ? () => setRemovedInsuranceSkus((prev) => toggleSku(prev, item.sku, true))

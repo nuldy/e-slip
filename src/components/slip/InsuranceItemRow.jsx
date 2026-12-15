@@ -4,13 +4,15 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { formatRupiah } from "@/utils/formatters"
 import { INSURANCE_NUMBER_MAX_LENGTH, isValidInsuranceNumber, toInsuranceNumberKey } from "@/utils/insurance"
-import { Plus, ShieldOff, Trash2 } from "lucide-react"
+import { Plus, ShieldOff, Trash2, X } from "lucide-react"
 
-// Satu input nomor per unit (1 unit = 1 polis); nomor yang juga dipakai unit lain di slip ditandai
-function InsuranceNumberInputs({ insuredItemName, unitNumbers, onChange, optional, duplicateKeys }) {
+// Satu input nomor per unit (1 unit = 1 polis); nomor yang juga dipakai unit lain di slip ditandai.
+// SPV bisa menghapus unit (minimal 1 tersisa; hapus semua lewat tombol hapus asuransi) dan menambahkannya lagi sampai qty barang.
+function InsuranceNumberInputs({ insuredItemName, unitNumbers, totalUnits, onChange, optional, duplicateKeys, onRemoveUnit, onAddUnit }) {
   const multiUnit = unitNumbers.length > 1
   const filledCount = unitNumbers.filter(isValidInsuranceNumber).length
   const placeholder = optional ? (multiUnit ? "Bisa diisi SPV" : "No. asuransi (bisa diisi SPV)") : "No. asuransi"
+  const partial = unitNumbers.length < totalUnits
 
   return (
     <div className="mt-1.5 flex flex-col gap-1.5">
@@ -36,26 +38,62 @@ function InsuranceNumberInputs({ insuredItemName, unitNumbers, onChange, optiona
                   aria-invalid={duplicate || undefined}
                   className={cn("h-8 font-mono placeholder:font-sans", !multiUnit && "max-w-48")}
                 />
+                {onRemoveUnit && multiUnit && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Hapus asuransi unit ${unitIndex + 1} untuk ${insuredItemName}`}
+                    title="Hapus unit ini dari asuransi"
+                    onClick={() => onRemoveUnit(unitIndex)}
+                    className="cursor-pointer text-muted-foreground hover:text-destructive"
+                  >
+                    <X />
+                  </Button>
+                )}
               </div>
               {duplicate && <p className="text-xs text-destructive">Nomor ini dipakai lebih dari sekali</p>}
             </div>
           )
         })}
       </div>
+      {partial && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs text-muted-foreground">
+            {unitNumbers.length} dari {totalUnits} unit diasuransikan
+          </p>
+          {onAddUnit && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-label={`Tambah unit asuransi untuk ${insuredItemName}`}
+              onClick={onAddUnit}
+              className="cursor-pointer"
+            >
+              <Plus />
+              Tambah unit
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
-// Asuransi otomatis: qty mengikuti barang di atasnya; tombol hapus hanya ada bila diberi onRemove (SPV)
+// Asuransi otomatis: qty = unit yang diasuransikan; tombol hapus dan atur unit hanya ada bila diberi handler-nya (SPV)
 export function InsuranceItemRow({
   line,
   subtotal,
   insuredItemName,
   onRemove,
   unitNumbers,
+  totalUnits,
   onInsuranceNumberChange,
   insuranceNumberOptional = false,
   duplicateKeys,
+  onRemoveUnit,
+  onAddUnit,
 }) {
   return (
     <tr className="border-t align-middle">
@@ -70,9 +108,12 @@ export function InsuranceItemRow({
         <InsuranceNumberInputs
           insuredItemName={insuredItemName}
           unitNumbers={unitNumbers}
+          totalUnits={totalUnits}
           onChange={onInsuranceNumberChange}
           optional={insuranceNumberOptional}
           duplicateKeys={duplicateKeys}
+          onRemoveUnit={onRemoveUnit}
+          onAddUnit={onAddUnit}
         />
       </td>
       <td className="px-3 py-2 text-right">

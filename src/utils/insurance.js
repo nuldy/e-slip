@@ -61,3 +61,15 @@ export function findDuplicateInsuranceNumbers(unitNumberLists) {
 export function toMissingInsuranceLabel(itemName, missingUnits, unitCount) {
   return unitCount > 1 ? `${itemName} unit ${missingUnits.join(", ")}` : itemName
 }
+
+// Unit yang diasuransikan: pilihan SPV (dibatasi qty), selain itu semua unit
+export function toInsuredUnits(quantity, insuredCount) {
+  const units = Number(quantity)
+  const total = Number.isInteger(units) && units > 0 ? units : 0
+  return insuredCount === undefined ? total : Math.min(insuredCount, total)
+}
+
+// Hapus satu unit; nomor unit sesudahnya bergeser agar tetap urut
+export function removeInsuranceUnit(numbers, unitIndex) {
+  return Array.from(numbers ?? [], (number) => number ?? "").filter((_, index) => index !== unitIndex)
+}
